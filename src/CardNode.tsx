@@ -7,9 +7,45 @@ import { type CardNodeT } from "./types";
 import { KindPicker } from "./KindPicker";
 import { useStore } from "./store";
 import { Notes, Title } from "./Editable";
-import { MdLines } from "./md";
+import { MdLines, depthOf } from "./md";
 import { guessHeight } from "./layout";
 import { matcher } from "./search";
+
+/** note text size in px at 100% (matches .md in styles.css) */
+const NOTE_PX = 15;
+/** on-screen note text size (px) below which notes become placeholder lines, and above which they come back */
+const HIDE_PX = 7.5;
+const SHOW_PX = 9;
+
+/**
+ * Placeholder lines standing in for the notes when zoomed out: one bar per wrapped line, roughly where the text would
+ * be, so a card keeps its look and shows how much is in it. Approximate (average character width), cheap to draw.
+ */
+const Greek = memo(function Greek({ text, width, textPx }: { text: string; width: number; textPx: number }) {
+  const rows: { pad: number; h: boolean; bars: number[] }[] = [];
+  let total = 0;
+  for (const raw of text.split("\n")) {
+    let t = raw.trim();
+    if (!t || total >= 40) continue;
+    const h = /^#{1,3}\s/.test(t);
+    t = t.replace(/^(#{1,3}|[-*+]\s+\[[ xX]\]|[-*+]|\[[ xX]\]|\d+[.)]|>)\s*/, "");
+    const pad = h ? 0 : 1.15 * (1 + Math.min(depthOf(raw), 4)); // em, as .md li
+    const perLine = Math.max(8, (width - 30 - pad * textPx) / (0.5 * textPx)); // ~0.5em per character
+    const n = Math.min(12, Math.max(1, Math.ceil(t.length / perLine)));
+    const last = Math.min(1, Math.max(0.15, (t.length - (n - 1) * perLine) / perLine));
+    rows.push({ pad, h, bars: Array.from({ length: n }, (_, i) => (i === n - 1 ? last : 1)) });
+    total += n;
+  }
+  return (
+    <div className="greek" aria-hidden>
+      {rows.map((r, i) => (
+        <div key={i} className={`g-row${r.h ? " h" : ""}`} style={{ paddingLeft: `${r.pad}em` }}>
+          {r.bars.map((w, j) => <i key={j} style={{ width: `${Math.round(w * 100)}%` }} />)}
+        </div>
+      ))}
+    </div>
+  );
+});
 
 function CardNode({ id, data, selected, width }: NodeProps<CardNodeT>) {
   const update = useStore((s) => s.updateData);
@@ -21,8 +57,15 @@ function CardNode({ id, data, selected, width }: NodeProps<CardNodeT>) {
   // match against this card's own data: no O(n) board scan per card on every store update
   const hit = useStore((s) => (s.searchQ.trim() ? (matcher(s.searchQ)({ type: "card", data } as CardNodeT) ? 1 : 2) : 0));
   const touched = useStore((s) => !!s.aiTouched[id]);
-  // subscribe to the boolean, not the zoom value: otherwise every card re-renders on every zoom tick
-  const compact = useFlowStore((s) => s.transform[2] < 0.55);
+  // Zoomed-out view: notes turn into placeholder lines once they'd be too small to read on screen. Decided per card from
+  // the real on-screen text size (zoom x app text size x this card's text size), so bigger-text cards stay readable
+  // longer. Two thresholds (hide below HIDE_PX, show again above SHOW_PX) so hovering near one doesn't flicker.
+  // Subscribe to the boolean, not the zoom value: otherwise every card re-renders on every zoom tick.
+  const fontScale = useStore((s) => s.fontScale);
+  const textPx = NOTE_PX * fontScale * (data.fs ?? 1);
+  const wasCompact = useRef(false);
+  const compact = useFlowStore((s) => textPx * s.transform[2] < (wasCompact.current ? SHOW_PX : HIDE_PX));
+  wasCompact.current = compact;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -32,10 +75,9 @@ function CardNode({ id, data, selected, width }: NodeProps<CardNodeT>) {
     fullH.set(id, el.offsetHeight);
     return () => ro.disconnect();
   }, [id, compact]);
-  const count = data.bullets.split("\n").filter((l) => l.trim()).length;
 
   return (
-    <div ref={ref} className={`card kind-${data.kind}${selected ? " selected" : ""}${data.ghost ? " ghost" : ""}${data.pinned ? " pinned" : ""}${data.del ? " del" : ""}${data.proposal ? " prop" : ""}${touched ? " ai-touch" : ""}${hit === 1 ? " s-hit" : hit === 2 ? " s-dim" : ""}`} style={{ width: "100%", ["--cfs" as string]: data.fs ?? 1, minHeight: compact ? fullH.get(id) ?? guessHeight({ width, data }) : undefined }}>
+    <div ref={ref} className={`card kind-${data.kind}${selected ? " selected" : ""}${data.ghost ? " ghost" : ""}${data.pinned ? " pinned" : ""}${data.del ? " del" : ""}${data.proposal ? " prop" : ""}${compact ? " far" : ""}${touched ? " ai-touch" : ""}${hit === 1 ? " s-hit" : hit === 2 ? " s-dim" : ""}`} style={{ width: "100%", ["--cfs" as string]: data.fs ?? 1, minHeight: compact ? fullH.get(id) ?? guessHeight({ width, data }) : undefined }}>
       <NodeResizeControl position="right" resizeDirection="horizontal" minWidth={200} maxWidth={900} className="card-resize" />
       <AllHandles />
       {data.del && (
@@ -86,7 +128,7 @@ function CardNode({ id, data, selected, width }: NodeProps<CardNodeT>) {
         onChange={(v) => update(id, { title: v })}
       />
       {compact ? (
-        count > 0 && <div className="more">+{count} points</div>
+        data.bullets.trim() && <Greek text={data.bullets} width={width ?? 480} textPx={textPx} />
       ) : (
         <Notes value={data.bullets} onChange={(v) => update(id, { bullets: v })} />
       )}
