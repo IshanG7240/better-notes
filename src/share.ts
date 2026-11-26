@@ -1,7 +1,7 @@
 import viewer from "./share-viewer.html?raw";
 import { CARD_W, frameSize, parentMap } from "./layout";
 import { FRAME_COLORS } from "./FrameNode";
-import { useStore } from "./store";
+import { persistBoard, useStore } from "./store";
 import { isCard, isFrame } from "./types";
 
 const VARS = ["--bg", "--bg-img", "--panel", "--panel2", "--card", "--line", "--text", "--muted", "--accent", "--accent-ink", "--shadow", "--ui-font", "--notefont", "--idea", "--question", "--risk", "--task", "--note"];
@@ -31,10 +31,13 @@ export function buildShareHtml(): { name: string; html: string } {
 }
 
 export async function shareBoard() {
-  const st = useStore.getState();
+  const { board } = useStore.getState();
   const { name, html } = buildShareHtml();
-  const res = await window.api.share.save(name, html);
-  if (res.ok) useStore.setState({ note: `Saved a read-only copy. Open it in any browser, or send the file to your phone.` });
+  if (window.api.account) await persistBoard(board); // a shared link points at a saved board
+  const res = await window.api.share.save(name, html, board.id);
+  if (res.ok && res.url) {
+    const copied = await navigator.clipboard?.writeText(res.url).then(() => true, () => false);
+    useStore.setState({ note: `${copied ? "Link copied" : "Share link"}: ${res.url} · Anyone with the link can view this board as it is now; share again after changes. Stop sharing in Settings → Account.` });
+  } else if (res.ok) useStore.setState({ note: `Saved a read-only copy. Open it in any browser, or send the file to your phone.` });
   else if (res.error) useStore.setState({ error: res.error });
-  void st;
 }

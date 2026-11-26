@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Privacy · Better Notes</title>
+<style>
+  body { max-width: 680px; margin: 40px auto; padding: 0 20px; font: 16px/1.6 system-ui, sans-serif; color: #1b2130; background: #f7f8fb; }
+  h1 { font-size: 26px; } h2 { font-size: 18px; margin-top: 28px; } a { color: #4562ff; } li { margin: 4px 0; }
+  .muted { color: #6a7387; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>Privacy</h1>
+<p class="muted">Better Notes is a small open-source project, not a company. This page says plainly what the web version keeps and where.</p>
+
+<h2>What is stored</h2>
+<ul>
+  <li><b>Your account:</b> your email address (or the name and email your Google / GitHub login gives us), so you can sign in.</li>
+  <li><b>Your boards:</b> cards, links, frames and board names, plus older versions of each board (about a day's worth) so a mistake can be undone.</li>
+  <li><b>Assistant chats</b> for each board, your app settings and preferences, and a running count of the AI tokens you used.</li>
+  <li><b>Shared links:</b> when you press Share, a read-only copy of that board, viewable by anyone who has the link, until you stop sharing it (Settings → Account).</li>
+</ul>
+
+<h2>Where</h2>
+<ul>
+  <li>Data is kept in a database hosted by <a href="https://supabase.com/privacy">Supabase</a>. Each account can only reach its own data (enforced by the database itself).</li>
+  <li>The site is served by <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>.</li>
+  <li>Sign-in with Google or GitHub goes through their login pages; we only receive your basic profile and email.</li>
+</ul>
+
+<h2>Your Anthropic API key and AI requests</h2>
+<p>If you add an Anthropic API key for the AI features, it is stored <b>only in your browser</b>, never in your account or on any server of ours. AI requests go straight from your browser to <a href="https://www.anthropic.com/legal/privacy">Anthropic</a>, with the parts of your board the request needs, and are billed to your key. Signing out removes the key from that browser.</p>
+
+<h2>What we don't do</h2>
+<ul>
+  <li>No ads, no tracking or analytics scripts, no selling or sharing your data.</li>
+  <li>We don't read your boards. As the operator of the database, the maintainer technically could; they will only touch your data if you ask for help with it.</li>
+</ul>
+
+<h2>Deleting your data</h2>
+<p>Settings → Account → <b>Delete my account</b> removes your account and everything in it at once. Download your boards first if you want to keep them (Settings → Account → Download all boards). Encrypted backups of the database are kept for up to 14 days and then deleted.</p>
+
+<h2>Questions</h2>
+<p>Open an issue at <a href="https://github.com/IshanG7240/better-notes/issues">github.com/IshanG7240/better-notes</a>.</p>
+<p><a href="./">← Back to Better Notes</a></p>
+</body>
+</html>

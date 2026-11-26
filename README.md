@@ -1,7 +1,9 @@
 # Better Notes
 
 An AI-native freeform thinking canvas. Put ideas on cards, connect them, group them into frames, and let Claude help
-you expand, restructure and tidy your thinking. Runs entirely on your own computer: no account, no cloud, no server.
+you expand, restructure and tidy your thinking. The desktop app runs entirely on your own computer: no account, no cloud,
+no server. There is also a web version (sign in, boards kept in your account); see [docs/web-setup.md](docs/web-setup.md)
+to host it.
 
 ## Download
 
@@ -70,6 +72,12 @@ Needs Node.js 22+.
     npm run dist     # build installers for the current OS into release/
 
 Releases: push a tag like `v0.2.0` and GitHub Actions builds Windows, Linux and macOS installers and publishes them.
+
+## Web version
+
+The same app in a browser: `npm run web` runs it locally with boards kept in the browser. Hosted, boards live in each
+user's Supabase account and AI calls go from the browser straight to Anthropic with the user's own key. The Claude Code
+panel is desktop-only. Setup (all free tiers): [docs/web-setup.md](docs/web-setup.md).
 
 ## License
 

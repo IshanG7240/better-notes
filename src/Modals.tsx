@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { rewriteTargets, useStore } from "./store";
 import { THEMES, type AskAction, type Theme } from "./types";
 import { Icon } from "./icons";
+import { AccountTab } from "./web/Account";
 
 const SWATCH: Record<Theme, string> = {
   dark: "linear-gradient(135deg,#1b1f2a,#0f1115)",
@@ -193,12 +194,15 @@ function Slider({ name, hint, val, min, max, step, set, fmt }: { name: string; h
 export function SettingsModal() {
   const { settings, saveSettings, setModal } = useStore();
   const S = useStore();
-  const [tab, setTab] = useState<"ai" | "canvas" | "input" | "look">("ai");
+  const [tab, setTab] = useState<"ai" | "canvas" | "input" | "look" | "account">("ai");
   const [key, setKey] = useState("");
   const [model, setModel] = useState(settings.model);
   const [effort, setEffort] = useState(settings.effort);
   const [budget, setBudget] = useState(String(settings.budget));
-  const TABS = [["ai", "sparkle", "AI & usage"], ["canvas", "canvas", "Canvas"], ["input", "hand", "Touchpad & mouse"], ["look", "type", "Appearance"]] as const;
+  const TABS = [
+    ["ai", "sparkle", "AI & usage"], ["canvas", "canvas", "Canvas"], ["input", "hand", "Touchpad & mouse"], ["look", "type", "Appearance"],
+    ...(window.api.web ? [["account", "user", window.api.account ? "Account" : "Your boards"] as const] : []),
+  ] as const;
   return (
     <div className="overlay" onMouseDown={() => setModal(null)}>
       <div className="modal set glass" onMouseDown={(e) => e.stopPropagation()}>
@@ -216,7 +220,11 @@ export function SettingsModal() {
                 <div className="set-row">
                   <div className="top"><span className="nm">Anthropic API key</span>{settings.hasKey && <span className="ok">● saved</span>}</div>
                   <input type="password" value={key} placeholder={settings.hasKey ? "Leave blank to keep the current key" : "sk-ant-…"} onChange={(e) => setKey(e.target.value)} />
-                  <p className="hint">Stored only on this laptop (OS keyring when available). Used by the toolbar's AI actions; the Claude chat panel uses your own Claude login.</p>
+                  {window.api.web ? (
+                    <p className="hint">Stored only in this browser (never in your account) and sent only to Anthropic. Each browser you use needs it once; signing out removes it. Get one at console.anthropic.com.</p>
+                  ) : (
+                    <p className="hint">Stored only on this laptop (OS keyring when available). Used by the toolbar's AI actions; the Claude chat panel uses your own Claude login.</p>
+                  )}
                 </div>
                 <div className="set-row">
                   <span className="nm">Model</span>
@@ -290,6 +298,7 @@ export function SettingsModal() {
                 </div>
               </>
             )}
+            {tab === "account" && <AccountTab />}
           </div>
           <div className="set-foot">
             {!settings.hasKey && <span className="set-skip">No key? Everything except the AI works without one.</span>}

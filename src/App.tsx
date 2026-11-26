@@ -178,7 +178,7 @@ function TopBar() {
         ))}
       </div>
       <button className="ghostbtn iconbtn" onClick={() => s.setModal("settings")} title={`Settings · ${s.settings.model}`}><Icon name="settings" size={22} /></button>
-      <button className={`ghostbtn${s.chatOpen ? " active" : ""}`} onClick={() => s.setPanel({ chatOpen: !s.chatOpen })} title="Claude Code panel">Claude</button>
+      {!window.api.web && <button className={`ghostbtn${s.chatOpen ? " active" : ""}`} onClick={() => s.setPanel({ chatOpen: !s.chatOpen })} title="Claude Code panel">Claude</button>}
     </header>
   );
 }
@@ -261,7 +261,7 @@ export default function App() {
             <Toasts />
           </div>
         </main>
-        {chatOpen && (
+        {chatOpen && !window.api.web && (
           <>
             <Resizer side="right" width={chatW} min={300} max={900} onChange={(w) => setPanel({ chatW: w })} />
             <div style={{ width: chatW }} className="panel-wrap"><ChatPanel /></div>

@@ -1,0 +1,71 @@
+# Nightly backup of the web version's database (Supabase's free plan has no backups you can restore yourself).
+# The dump is encrypted before upload: artifacts of a public repository can be downloaded by any GitHub user.
+#
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_URL     Supabase → Connect → "Session pooler" connection string, with the database password filled in
+#                       (the direct connection is IPv6-only and GitHub's runners are not)
+#   BACKUP_PASSPHRASE   a long random passphrase; keep a copy somewhere safe, without it the backups can't be opened
+# Optional, to keep the free project from being paused after a week without visitors:
+#   SUPABASE_URL, SUPABASE_ANON_KEY  (same values as VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY)
+#
+# Restore:  gpg -d backup.sql.gz.gpg | gunzip | psql "<connection string of a fresh project>"
+name: Backup database
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # daily, 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+    steps:
+      - name: Skip when not set up
+        id: check
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "SUPABASE_DB_URL / BACKUP_PASSPHRASE secrets not set: nothing to back up."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install pg_dump 17 (matches Supabase's Postgres)
+        if: steps.check.outputs.skip != '1'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Dump, compress, encrypt
+        if: steps.check.outputs.skip != '1'
+        run: |
+          set -o pipefail
+          PGDUMP=/usr/lib/postgresql/17/bin/pg_dump
+          day=$(date -u +%F)
+          {
+            # the accounts first (data only: Supabase creates the auth schema itself), so the boards' references to them restore
+            "$PGDUMP" "$SUPABASE_DB_URL" --data-only --table=auth.users --table=auth.identities
+            # then the app's tables (schema + data)
+            "$PGDUMP" "$SUPABASE_DB_URL" --schema=public --no-owner --no-privileges
+          } | gzip -9 | gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 -o "backup-$day.sql.gz.gpg"
+          ls -l backup-*.gpg
+
+      - uses: actions/upload-artifact@v5
+        if: steps.check.outputs.skip != '1'
+        with:
+          name: db-backup
+          path: backup-*.sql.gz.gpg
+          retention-days: 14
+          overwrite: false
+
+      - name: Keep the free project awake
+        if: env.SUPABASE_URL != '' && env.SUPABASE_ANON_KEY != ''
+        run: curl -fsS -o /dev/null "$SUPABASE_URL/rest/v1/rpc/get_share" -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" -d '{"share_id":"0"}'

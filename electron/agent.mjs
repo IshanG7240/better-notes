@@ -179,7 +179,7 @@ const short = (s, n = 60) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 export async function runAgent(req, cfg, emit = () => {}, signal) {
   if (!cfg.apiKey) throw new Error("No API key set. Open Settings and paste your Anthropic API key.");
-  const client = new Anthropic({ apiKey: cfg.apiKey });
+  const client = new Anthropic({ apiKey: cfg.apiKey, dangerouslyAllowBrowser: !!cfg.browser });
   const { question, board, selectedIds = [], history = [], mode = "ask", autonomy = "auto", siblings = [], groupName = "", guided = false } = req;
   const sel = new Set(selectedIds);
   const byId = new Map(board.nodes.map((n) => [n.id, n]));
@@ -393,7 +393,7 @@ export async function runAgent(req, cfg, emit = () => {}, signal) {
     const res = await stream.finalMessage();
     if (acc) emit({ stream: acc });
     for (const k of Object.keys(usage)) usage[k] += res.usage?.[k] ?? 0;
-    if (process.env.BN_DEBUG) console.log("[agent]", mode, "step", step, JSON.stringify({ in: res.usage?.input_tokens, out: res.usage?.output_tokens, cw: res.usage?.cache_creation_input_tokens, cr: res.usage?.cache_read_input_tokens, effort: effortFor(mode, cfg.effort, guided) }));
+    if (globalThis.process?.env?.BN_DEBUG) console.log("[agent]", mode, "step", step, JSON.stringify({ in: res.usage?.input_tokens, out: res.usage?.output_tokens, cw: res.usage?.cache_creation_input_tokens, cr: res.usage?.cache_read_input_tokens, effort: effortFor(mode, cfg.effort, guided) }));
     if (res.stop_reason === "refusal") throw new Error("The model declined this request.");
     messages.push({ role: "assistant", content: res.content });
     const text = res.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();

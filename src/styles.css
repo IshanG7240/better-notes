@@ -723,3 +723,22 @@ button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, 
 .ask-meta, .ask-meta button { font-size: 12.5px; }
 .ask-live { font-size: 13.5px; }
 .ask-q, .ask-a { letter-spacing: .005em; }
+
+/* ---- web version: sign-in screen, account settings, start-up error ---- */
+.login, .boot-error { height: 100%; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.login-card { width: 100%; max-width: 380px; border: 1px solid var(--line); border-radius: 16px; padding: 30px 28px 20px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px; }
+.login-card h1 { margin: 0; font-size: 24px; }
+.login-sub { margin: 0 0 8px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.login-card form { display: flex; flex-direction: column; gap: 10px; }
+.login-btn { width: 100%; padding: 10px 14px; font-size: 14.5px; border-radius: 10px; }
+.login-or { text-align: center; color: var(--muted); font-size: 12.5px; margin: 2px 0; }
+.login-sent { margin: 4px 0; font-size: 14px; line-height: 1.45; }
+.login-error { margin: 2px 0; color: var(--risk); font-size: 13.5px; }
+.login-foot { margin: 12px 0 0; text-align: center; font-size: 12.5px; color: var(--muted); }
+.boot-error { flex-direction: column; gap: 6px; text-align: center; }
+.boot-error p { margin: 0; } .boot-msg { color: var(--muted); font-size: 13px; margin-bottom: 10px !important; }
+.acct-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.acct-shares { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.acct-shares li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; }
+.acct-msg { margin: 0; font-size: 13px; color: var(--accent); }
+button.danger { border-color: var(--risk); color: var(--risk); }

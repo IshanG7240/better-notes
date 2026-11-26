@@ -8,6 +8,7 @@ import os from "node:os";
 import pty from "@lydell/node-pty";
 import { runAgent } from "./agent.mjs";
 import { runImport, runArrange, runCondense } from "./structure.mjs";
+import { costOf } from "./pricing.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 app.setName("better-notes");
@@ -110,12 +111,6 @@ ipcMain.handle("settings:set", async (_e, patch) => {
 });
 
 // ---- usage / cost tracking ----
-// $ per 1M tokens (input, output). Output includes thinking tokens.
-const PRICES = {
-  "claude-opus-5-5": [4, 20],
-  "claude-sonnet-5-5": [2, 10],
-  "claude-haiku-5-5": [0.1, 0.5],
-};
 const usageFile = () => path.join(dataDir(), "usage.json");
 const emptyBucket = () => ({ input: 0, output: 0, cost: 0, calls: 0 });
 const session = emptyBucket();
@@ -128,10 +123,7 @@ const add = (b, u) => {
 };
 
 async function recordUsage(model, raw, budget) {
-  const [pi, po] = PRICES[model] ?? PRICES["claude-opus-5-5"];
-  const input = (raw?.input_tokens ?? 0) + (raw?.cache_creation_input_tokens ?? 0) + (raw?.cache_read_input_tokens ?? 0);
-  const output = raw?.output_tokens ?? 0;
-  const last = { input, output, cost: (input * pi + output * po) / 1e6, model };
+  const last = costOf(model, raw);
   const data = await readJson(usageFile(), { total: emptyBucket(), days: {} });
   const day = new Date().toLocaleDateString("en-CA");
   data.days[day] ??= emptyBucket();

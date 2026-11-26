@@ -117,7 +117,17 @@ type Res<T> = { ok: true; data: T; usage: UsageSummary } | { ok: false; error: s
 declare global {
   interface Window {
     api: {
-      share: { save(name: string, html: string): Promise<{ ok: boolean; canceled?: boolean; path?: string; error?: string }> };
+      /** true when running as a plain web page (src/webapi.ts), absent in the desktop app */
+      web?: boolean;
+      /** the signed-in account (web version with a cloud backend only) */
+      account?: {
+        email: string;
+        signOut(): Promise<void>;
+        deleteAccount(): Promise<void>;
+        shares(): Promise<{ boardId: string; url: string }[]>;
+        unshare(boardId: string): Promise<void>;
+      };
+      share: { save(name: string, html: string, boardId?: string): Promise<{ ok: boolean; canceled?: boolean; path?: string; url?: string; error?: string }> };
       prefs: { all(): Record<string, unknown>; set(k: string, v: unknown): void };
       chats: { load(id: string): { ask?: AskEntry[]; claude?: unknown } | null; save(id: string, part: "ask" | "claude", v: unknown): void };
       lifecycle: { onFlush(cb: () => void): void; flushed(): void };

@@ -212,7 +212,7 @@ async function callJson(client, cfg, { system, user, schema, effort, maxTokens =
   }, { signal });
   const res = await stream.finalMessage();
   for (const k of Object.keys(usage)) usage[k] += res.usage?.[k] ?? 0;
-  if (process.env.BN_DEBUG) console.log("[structure]", JSON.stringify({ in: res.usage?.input_tokens, out: res.usage?.output_tokens, stop: res.stop_reason, effort }));
+  if (globalThis.process?.env?.BN_DEBUG) console.log("[structure]", JSON.stringify({ in: res.usage?.input_tokens, out: res.usage?.output_tokens, stop: res.stop_reason, effort }));
   if (res.stop_reason === "refusal") throw new Error("The model declined this request.");
   if (res.stop_reason === "max_tokens") throw new Error("The text is too long to structure in one go. Paste a shorter part.");
   const text = res.content.filter((b) => b.type === "text").map((b) => b.text).join("");
@@ -271,7 +271,7 @@ function checkOutline(o) {
 // ---------------------------------------------------------------- entry points
 export async function runImport({ text, detail = "normal", boardTitles = [] }, cfg, emit, signal) {
   if (!cfg.apiKey) throw new Error("No API key set. Open Settings and paste your Anthropic API key.");
-  const client = new Anthropic({ apiKey: cfg.apiKey });
+  const client = new Anthropic({ apiKey: cfg.apiKey, dangerouslyAllowBrowser: !!cfg.browser });
   const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
   const parsed = parseStructure(text);
   const parts = chunk(text, parsed);
@@ -339,7 +339,7 @@ const recentTurns = (history = []) =>
 export async function runArrange({ cards, frames = [], guidance = "", history = [] }, cfg, emit, signal) {
   if (!cfg.apiKey) throw new Error("No API key set. Open Settings and paste your Anthropic API key.");
   if (cards.length < 3) throw new Error("Arrange needs at least 3 cards.");
-  const client = new Anthropic({ apiKey: cfg.apiKey });
+  const client = new Anthropic({ apiKey: cfg.apiKey, dangerouslyAllowBrowser: !!cfg.browser });
   const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
   emit({ text: `Reading ${cards.length} cards…`, live: true });
   const list = cards.map((c) => `[${c.id}] (${c.kind}) ${c.title || "(untitled)"}${c.frame ? `  — current frame "${c.frame}"` : ""}\n   ${c.bullets.split("\n").filter(Boolean).slice(0, 3).join(" · ").slice(0, 200)}`).join("\n");
@@ -381,7 +381,7 @@ export async function runArrange({ cards, frames = [], guidance = "", history = 
 export async function runCondense({ cards, guidance = "" }, cfg, emit, signal) {
   if (!cfg.apiKey) throw new Error("No API key set. Open Settings and paste your Anthropic API key.");
   if (cards.length < 2) throw new Error("Condense needs at least 2 cards.");
-  const client = new Anthropic({ apiKey: cfg.apiKey });
+  const client = new Anthropic({ apiKey: cfg.apiKey, dangerouslyAllowBrowser: !!cfg.browser });
   const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
   emit({ text: `Reading ${cards.length} cards…`, live: true });
   const target = Math.max(1, Math.round(cards.length * 0.6));

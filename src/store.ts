@@ -456,7 +456,7 @@ export const useStore = create<State>()((set, get) => ({
     if (guide) { first = guide; seeded = true; set({ fitOnly: ["gf0", "gf1"] }); }
     set((st) => ({ boards, board: first!, fitTick: st.fitTick + 1 }));
     if (seeded) setTimeout(() => get().organizeLayout("space", true, []), 1200); // sample positions predate the wider default cards
-    if (!settings.hasKey) set({ modal: "settings" });
+    if (!settings.hasKey && !window.api.web) set({ modal: "settings" }); // the web version has no AI yet: nothing to set up
   },
 
   setModal: (modal) => set({ modal }),
