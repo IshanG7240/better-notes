@@ -116,6 +116,7 @@ export default function Canvas() {
   }, [rf]);
 
   // Damped, cursor-centred wheel/pinch zoom (touchpads fire lots of tiny wheel events)
+  const wheelKind = useRef({ t: -1e9, mouse: false });
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
@@ -125,8 +126,17 @@ export default function Canvas() {
       e.preventDefault();
       e.stopPropagation();
       markMoving();
-      // pinch (ctrl+wheel), two-finger scroll and the mouse wheel all zoom; panning is click-and-drag
-      const mouseLike = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+      // Mouse wheel or touchpad? Chromium reports one wheel notch as wheelDeltaY = ±120 whatever the display scaling, while
+      // deltaY is scaled (not a whole number at 125%), which the old "whole number >= 50" test missed: the wheel panned.
+      // A gesture keeps its first event's verdict (events < 200ms apart), so a fast touchpad flick never turns into a zoom.
+      const raw = (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY ?? 0;
+      const wd = raw % 120 === 0 && Math.sign(raw) === -Math.sign(e.deltaY) ? raw : 0; // whole notches, pointing the same way as deltaY
+      const notch = e.deltaMode === 1 || (e.deltaX === 0 && (wd !== 0 || (Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY))));
+      const g = wheelKind.current;
+      if (e.timeStamp - g.t > 200) g.mouse = notch;
+      else if (!notch) g.mouse = false;
+      g.t = e.timeStamp;
+      const mouseLike = g.mouse;
       const dy = Math.max(-80, Math.min(80, e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY));
       const { zoomSpeed, pinchSpeed, panSpeed } = useStore.getState();
       // plain two-finger drag pans; Ctrl/Cmd + drag (and a real pinch, which arrives as ctrl+wheel) zooms; a mouse wheel still zooms
@@ -136,7 +146,9 @@ export default function Canvas() {
         setVp({ zoom: v0.zoom, x: v0.x - e.deltaX * f, y: v0.y - e.deltaY * f });
         return;
       }
-      const step = Math.max(-0.12, Math.min(0.12, e.ctrlKey || e.metaKey ? -dy * 0.0077 * pinchSpeed : mouseLike ? -dy * 0.0011 * zoomSpeed : -dy * 0.0025 * panSpeed));
+      // a mouse zooms the same amount per notch on any display scaling (0.088 = the old 80px-per-notch x 0.0011)
+      const mouseStep = wd ? (wd / 120) * 0.088 * zoomSpeed : -dy * 0.0011 * zoomSpeed;
+      const step = Math.max(-0.12, Math.min(0.12, e.ctrlKey || e.metaKey ? -dy * 0.0077 * pinchSpeed : mouseLike ? mouseStep : -dy * 0.0025 * panSpeed));
       const r = canvasRect();
       const ax = e.clientX - r.left, ay = e.clientY - r.top;
       const v = getVp();

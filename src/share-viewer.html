@@ -94,10 +94,13 @@ function fit(){const vw=view.clientWidth,vh=view.clientHeight;let x0=1e9,y0=1e9,
 function zoomAt(f,cx,cy){const k=Math.max(.05,Math.min(3,V.k*f)),r=k/V.k;V={k,x:cx-(cx-V.x)*r,y:cy-(cy-V.y)*r};apply()}
 // same as the app: two-finger trackpad scroll pans; pinch (arrives as ctrl+wheel) and a mouse wheel zoom
 view.addEventListener("wheel",e=>{e.preventDefault();moving();const r=view.getBoundingClientRect(),f=e.deltaMode===1?16:1;
- const mouse=e.deltaMode===1||(e.deltaX===0&&Math.abs(e.deltaY)>=50&&Number.isInteger(e.deltaY));
+ // a wheel notch is wheelDeltaY=±120 at any display scaling (deltaY isn't); a gesture keeps its first event's verdict
+ const w0=e.wheelDeltaY||0,wd=w0%120===0&&Math.sign(w0)===-Math.sign(e.deltaY)?w0:0,notch=e.deltaMode===1||(e.deltaX===0&&(wd!==0||(Math.abs(e.deltaY)>=50&&Number.isInteger(e.deltaY))));
+ if(e.timeStamp-W.t>200)W.mouse=notch;else if(!notch)W.mouse=false;W.t=e.timeStamp;const mouse=W.mouse;
  if(!e.ctrlKey&&!e.metaKey&&!mouse){V.x-=e.deltaX*f;V.y-=e.deltaY*f;apply();return}
  const dy=Math.max(-80,Math.min(80,e.deltaY*f));
- zoomAt(Math.exp(Math.max(-.12,Math.min(.12,-dy*(e.ctrlKey||e.metaKey?.0077:.0011)))),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+ zoomAt(Math.exp(Math.max(-.12,Math.min(.12,e.ctrlKey||e.metaKey?-dy*.0077:wd?wd/120*.088:-dy*.0011))),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+const W={t:-1e9,mouse:false};
 const P=new Map();
 // preventDefault: a drag that starts on card text must pan, not select the text (or drag the selection, which cancels the pan)
 view.addEventListener("pointerdown",e=>{if(e.target.closest("a"))return;e.preventDefault();view.setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});view.classList.add("drag");moving()});
