@@ -3,7 +3,9 @@ import { api } from "../api";
 import { Icon } from "../icons";
 import { useDismiss } from "../useDismiss";
 
-const at = (f: string) => `https://github.com/IshanG7240/better-notes/releases/latest/download/${f}`;
+// (until a release has these file names, the release page)
+const READY = false;
+const at = (f: string) => `https://github.com/IshanG7240/better-notes/releases/latest${READY ? `/download/${f}` : ""}`;
 const FILES: [os: string, label: string, file: string][] = [
   ["win", "Windows", "Better-Notes-Setup.exe"],
   ["mac", "Mac (Apple chip)", "Better-Notes-mac-arm64.dmg"],
