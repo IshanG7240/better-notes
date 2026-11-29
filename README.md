@@ -1,41 +1,50 @@
 # Better Notes
 
-An AI-native freeform thinking canvas. Put ideas on cards, connect them, put them in frames, and let Claude help
-you expand, restructure and tidy your thinking. Boards are files on your own computer: no account needed. Sign
-in only if you want to: then boards sync to your devices and can be edited by several people at once, on Linux, Windows, macOS and
-in the browser. See [Working together](#working-together), and [docs/web-setup.md](docs/web-setup.md) to host it.
+**Thinking isn't a list. Your notes don't have to be one either.**
+
+Better Notes gives your ideas an open canvas. Drop them on cards, draw the connections, frame what belongs together,
+and watch a messy thought turn into a plan you can see. Stuck? Ask Claude to find the gaps, challenge a decision or
+turn a wall of text into a board. Not alone? Send a link and think on the same board, live.
+
+**[Open in the browser](https://better-notes.pages.dev)** · **[Download the desktop app](https://github.com/IshanG7240/better-notes/releases/latest)**
+
+## What you can do
+
+- **Untangle a messy idea.** Paste your raw notes and get cards, frames and connections.
+- **Plan a project or a system.** See the parts, how they depend on each other, and what's still undecided.
+- **Learn something hard.** Map it out and keep the whole picture in view.
+- **Think with others.** Invite people by username or link, and see edits and cursors as they happen.
+- **Keep it tidy.** One key evens out the gaps, lines things up or packs the board.
+- **Turn it into words.** Make a document, a summary or an outline from any board.
+- **Carry on anywhere.** Sign in and your boards follow you between desktop and browser, and edits made offline merge later.
+
+The canvas needs nothing but the app. The assistant uses your own
+[Anthropic API key](https://console.anthropic.com/settings/keys), and every change it makes can wait for your OK.
+On the desktop you can also chat about a board with [Claude Code](https://claude.com/claude-code).
 
 ## Download
 
-Grab the latest build from the **[Releases page](https://github.com/IshanG7240/better-notes/releases/latest)**:
-
 | System | File |
 | --- | --- |
-| Windows | `Better-Notes-Setup.exe` (installer) or `Better-Notes-portable.exe` (no install) |
-| Linux | `.AppImage` (any distro: `chmod +x` it, then run) or `.deb` (Ubuntu/Debian) |
-| macOS | `.dmg` (`arm64` for Apple Silicon, `x64` for Intel) |
+| Windows | `Better-Notes-Setup.exe`, or `Better-Notes-portable.exe` (no install) |
+| Linux | `.AppImage` (any distro: `chmod +x`, then run) or `.deb` (Ubuntu/Debian) |
+| macOS | `.dmg`: `arm64` for Apple Silicon, `x64` for Intel |
 
-The builds are not code-signed, so the first launch shows a warning:
+The apps aren't code-signed, so the first launch shows a warning:
 
-- **Windows:** "Windows protected your PC" → **More info** → **Run anyway**.
-- **macOS:** right-click the app → **Open** → **Open**.
-- **Linux AppImage:** if it exits straight away with a sandbox error, run it with `--no-sandbox`.
+- **Windows:** **More info** → **Run anyway**
+- **macOS:** right-click the app → **Open** → **Open**
+- **Linux:** if the AppImage closes with a sandbox error, run it with `--no-sandbox`
 
-## What works
-
-| Feature | Needs |
-| --- | --- |
-| Boards, cards, connections, frames, search, outline view, undo, autosave, version history, snapshots (web page export) | nothing |
-| Assistant: expand ideas (Ctrl+J), brain-dump paste → cards, auto-arrange, condense | an [Anthropic API key](https://console.anthropic.com/settings/keys), entered in ⚙ Settings |
-| Claude Code panel: chat about your board | [Claude Code](https://claude.com/claude-code) installed and logged in (`claude` works in a terminal) |
-| Claude Code panel: terminal (full session) | Claude Code. On Linux/macOS sessions survive board switches if `tmux` is installed; on Windows a session lasts while the panel is open |
-
-The API key is stored encrypted with your OS keychain (DPAPI on Windows, Keychain on macOS, libsecret on Linux)
-and is only ever sent to Anthropic. Assistant usage is billed to your own key; the app shows the running cost.
+The Windows installer and the AppImage are set up to update themselves. For the others, download the new version.
 
 ## Your data
 
-Everything lives in one local folder. Back it up (or copy it to another computer) to keep your boards:
+- **Signed out:** boards stay on your computer, or in your browser on a website you host without accounts.
+- **Signed in:** boards and settings sync to your devices. Only you can open a board until you share it or put it in a shared space.
+- **Assistant:** what it needs from your board goes straight to Anthropic. Your API key stays on your device and is sent only to Anthropic.
+
+The desktop app keeps its files here:
 
 | System | Folder |
 | --- | --- |
@@ -43,53 +52,35 @@ Everything lives in one local folder. Back it up (or copy it to another computer
 | Linux | `~/.config/better-notes` |
 | macOS | `~/Library/Application Support/better-notes` |
 
-Inside: `boards/*.json` (one file per board, with older versions in `boards/.history`), `settings.json`, `chats/`.
+## Shortcuts
 
-## Keys
-
-New here? Open the **Getting started** board (it opens on first launch) or press **?** / **F1** in the app for the full guide.
-
-
-Double-click canvas = new card · Alt+double-click or F = new frame · Tab = child card · Ctrl+J = assistant · Ctrl+K = command palette ·
-Enter / Esc = accept / reject assistant suggestions · Del = delete · Ctrl +/−/0 = zoom the UI ·
-1–5 = set the type of selected cards (idea, question, risk, task, note) · in a card's notes: Tab / Shift+Tab = nest / un-nest points.
-
-Layout tools, gentlest first:
-
-- **Space out** (Ctrl+E): evens out the gaps between neighbouring cards and frames (too close: pushed apart, too far: pulled together), keeping their order and shape; frames fit snugly around their cards.
-- **Line up** (Ctrl+L): Space out, plus connections read forwards (a connected card sitting before the card it comes from moves just after it); nothing is redrawn as a tree.
-- **Pack** (Ctrl+Shift+L): rearranges everything in reading order (top to bottom, left to right) in neat columns; works on the selection, or the whole board.
-
-Pinned cards never move.
-
-## Working together
-
-Needs a hosted setup (the installers include it once its addresses are configured; see [docs/web-setup.md](docs/web-setup.md)).
-
-- **Sign in** from the sidebar and choose a username. Your boards then sync to all your devices; only you see them until you share one. (Ctrl+K → *New board only on this computer* makes one that never syncs.)
-- **Share** invites people by `@username` (they accept in their app) or with an invite link, to edit or only to view. **Spaces** hold boards for a team: everyone in a space can open all of its boards.
-- You see each other's cursors, selections and edits live; click someone's picture to follow their view. Two people can type in the same note.
-- Undo takes back only your own changes. Assistant suggestions stay private until you accept them; everyone uses their own API key.
-- Offline, edits stay on your device and are merged when you're back.
-- Text size, font and default card width belong to a synced board, so it looks the same to everyone.
+| Keys | |
+| --- | --- |
+| Double-click | New card |
+| Alt+double-click, or F | New frame |
+| Tab | Child card |
+| 1–5 | Type of the selected cards |
+| Ctrl+E / Ctrl+L / Ctrl+Shift+L | Space out / Line up / Pack |
+| Ctrl+J | Assistant |
+| Ctrl+K | All commands |
+| ? or F1 | Full guide |
 
 ## Build from source
 
-Needs Node.js 22+.
+Needs Node.js 22 or newer.
 
-    npm install
-    npm run dev      # hot-reload development
-    npm start        # build the UI and run
-    npm run dist     # build installers for the current OS into release/
+```sh
+npm install
+npm run dev     # desktop app with hot reload
+npm run web     # browser version
+npm start       # build and run the desktop app
+npm test        # tests
+npm run dist    # installers for this system, in release/
+```
 
-Releases: push a tag like `v0.2.0` and GitHub Actions builds Windows, Linux and macOS installers and publishes them.
-
-## Web version
-
-The same app in a browser: `npm run web` runs it locally with boards kept in the browser. Hosted, boards live in each
-user's account (the same one as in the desktop app) and AI calls go from the browser straight to Anthropic with the user's own key. The Claude Code
-panel is desktop-only. Setup (all free tiers): [docs/web-setup.md](docs/web-setup.md).
+Pushing a tag like `v0.2.2` builds and publishes installers for all three systems.
+To host your own website and sync server, see [docs/web-setup.md](docs/web-setup.md).
 
 ## License
 
-MIT
+[MIT](LICENSE)
