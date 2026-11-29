@@ -54,7 +54,7 @@ export function UsernamePrompt() {
     <div className="overlay" onMouseDown={close}>
       <div className="modal glass" onMouseDown={(e) => e.stopPropagation()}>
         <h3>{ask.first ? "Choose a username" : "First, choose a username"}</h3>
-        <p className="cb-sub">Others invite you to their boards with it. You can change it later in Settings → Account.</p>
+        <p className="cb-sub">So others can invite you.</p>
         <UsernameForm label="Use this username" onDone={() => { close(); ask.then?.(); }} />
         <button className="quiet" onClick={close}>Later</button>
       </div>

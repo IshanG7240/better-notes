@@ -265,7 +265,7 @@ function ChatView() {
   return (
     <div className="chat-body">
       <div className="chat-bar">
-        <span className="chat-hint">Uses your Claude login · can read this board</span>
+        <span className="chat-hint">Your Claude login</span>
         <button
           disabled={running}
           title="Forget this conversation and start fresh"

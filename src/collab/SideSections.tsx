@@ -26,65 +26,52 @@ export function Section({ id, kind, icon, title, count, finding, buttons, childr
   );
 }
 
-/** Sidebar: the account's boards, its groups, and what others shared. */
+/** Sidebar: the account's boards, its groups, and what others shared (a part shows only when there is something in it). */
 export function CloudSections({ row, hit, finding }: { row: (b: BoardMeta) => ReactNode; hit: (b: BoardMeta) => boolean; finding: boolean }) {
   const boards = useStore((s) => s.boards);
   const newBoard = useStore((s) => s.newBoard);
   useCollab((s) => s.tick);
-  const [adding, setAdding] = useState<string | null>(null);
-  const [pasting, setPasting] = useState<string | null>(null);
+  const pasting = useCollab((s) => s.pasting);
   const { shut, flip } = useShut();
   if (!signedIn()) return null;
   const online = boards.filter((b) => b.cloud && hit(b));
   const groups = [...api.cloud!.groups()].sort((a, b) => a.name.localeCompare(b.name)).filter((g) => !finding || online.some((b) => b.cloud!.groupId === g.id));
   const joinBy = (text: string) => {
     const t = joinToken(text);
-    if (t) { setPasting(null); useCollab.setState({ join: t }); } else if (text.trim().length > 20) tell(new Error("That isn't an invite link of Better Notes."));
+    if (t) useCollab.setState({ join: t, pasting: false }); else if (text.trim().length > 20) tell(new Error("That isn't an invite link of Better Notes."));
   };
   const inGroup = (b: BoardMeta) => !!b.cloud!.groupId && groups.some((g) => g.id === b.cloud!.groupId);
   const mine = online.filter((b) => b.cloud!.mine && !inGroup(b));
   const shared = online.filter((b) => !b.cloud!.mine && !inGroup(b));
   const make = (groupId?: string) => void newBoard({ cloud: true, groupId }).catch(tell);
-  const addGroup = async (name: string) => {
-    setAdding(null);
-    if (!name.trim()) return;
-    try { await api.cloud!.newGroup(name); await refreshAll(); } catch (e) { tell(e); }
-  };
   return (
     <>
+      {pasting && <div className="side-in"><input className="bn-edit" autoFocus placeholder="Paste an invite link" onChange={(e) => joinBy(e.target.value)} onBlur={() => useCollab.setState({ pasting: false })} onKeyDown={(e) => { if (e.key === "Escape") useCollab.setState({ pasting: false }); e.stopPropagation(); }} /></div>}
       {(!finding || mine.length > 0) && (
-        <Section id="§mine" kind="mine" icon="cloud" title="Cloud" count={mine.length} finding={finding} buttons={<button title="New cloud board" onClick={() => make()}><Icon name="plus" size={14} /></button>}>
+        <Section id="§mine" kind="mine" icon="cloud" title="My boards" count={mine.length} finding={finding} buttons={<button title="New board" onClick={() => make()}><Icon name="plus" size={14} /></button>}>
           {mine.map(row)}
-          {!mine.length && <div className="side-none">None yet</div>}
+          {!mine.length && <div className="side-none">No boards yet</div>}
         </Section>
       )}
-      {(!finding || groups.length > 0) && (
-        <Section id="§groups" kind="groups" icon="folder" title="Spaces" count={groups.length} finding={finding} buttons={<button title="New space: boards you share with the same people" onClick={() => { if (shut["§groups"]) flip("§groups"); setAdding(""); }}><Icon name="plus" size={14} /></button>}>
-          {adding !== null && <div className="side-in"><input className="bn-edit" autoFocus placeholder="Space name" maxLength={40} value={adding} onChange={(e) => setAdding(e.target.value)} onBlur={() => setAdding(null)} onKeyDown={(e) => { if (e.key === "Enter") void addGroup(adding); if (e.key === "Escape") setAdding(null); e.stopPropagation(); }} /></div>}
-          {groups.map((g) => {
-            const list = online.filter((b) => b.cloud!.groupId === g.id);
-            const closed = shut[g.id] && !finding;
-            return (
-              <div key={g.id} className="grp" style={{ ["--gc" as string]: colorOf(g.id) }}>
-                <div className="grp-head" onClick={() => flip(g.id)}>
-                  <span className={`gch${closed ? "" : " open"}`}><Icon name="chevR" size={13} /></span><span className="gf"><Icon name="folder" size={15} /></span><span className="gn">{g.name}</span>
-                  <button title="People in this space" onClick={(e) => { e.stopPropagation(); useCollab.setState({ share: { group: g.id } }); }}><Icon name="people" size={14} /></button>
-                  {g.role !== "viewer" && <button title="New board in this space" onClick={(e) => { e.stopPropagation(); make(g.id); }}><Icon name="plus" size={14} /></button>}
-                  {g.people > 1 && <span className="gp" title={`${g.people} people`}><Icon name="people" size={13} />{g.people}</span>}
-                  <span className="gc">{list.length}</span>
-                </div>
-                {!closed && list.map(row)}
-              </div>
-            );
-          })}
-          {!groups.length && adding === null && <div className="side-none">None yet</div>}
-        </Section>
-      )}
-      {(!finding || shared.length > 0) && (
-        <Section id="§shared" kind="shared" icon="people" title="Shared with me" count={shared.length} finding={finding} buttons={<button title="Open an invite link" onClick={() => { if (shut["§shared"]) flip("§shared"); setPasting(""); }}><Icon name="link" size={14} /></button>}>
-          {pasting !== null && <div className="side-in"><input className="bn-edit" autoFocus placeholder="Paste an invite link" value={pasting} onChange={(e) => { setPasting(e.target.value); joinBy(e.target.value); }} onBlur={() => setPasting(null)} onKeyDown={(e) => { if (e.key === "Escape") setPasting(null); e.stopPropagation(); }} /></div>}
+      {groups.map((g) => {
+        const list = online.filter((b) => b.cloud!.groupId === g.id);
+        const closed = shut[g.id] && !finding;
+        return (
+          <div key={g.id} className="grp" style={{ ["--gc" as string]: colorOf(g.id) }}>
+            <div className="grp-head" onClick={() => flip(g.id)}>
+              <span className={`gch${closed ? "" : " open"}`}><Icon name="chevR" size={13} /></span><span className="gf"><Icon name="folder" size={15} /></span><span className="gn">{g.name}</span>
+              <button title="People in this space" onClick={(e) => { e.stopPropagation(); useCollab.setState({ share: { group: g.id } }); }}><Icon name="people" size={14} /></button>
+              {g.role !== "viewer" && <button title="New board in this space" onClick={(e) => { e.stopPropagation(); make(g.id); }}><Icon name="plus" size={14} /></button>}
+              {g.people > 1 && <span className="gp" title={`${g.people} people`}><Icon name="people" size={13} />{g.people}</span>}
+              <span className="gc">{list.length}</span>
+            </div>
+            {!closed && list.map(row)}
+          </div>
+        );
+      })}
+      {shared.length > 0 && (
+        <Section id="§shared" kind="shared" icon="people" title="Shared with me" count={shared.length} finding={finding}>
           {shared.map(row)}
-          {!shared.length && pasting === null && <div className="side-none">Nothing yet</div>}
         </Section>
       )}
     </>
@@ -144,8 +131,8 @@ export function CloudRowButtons({ b }: { b: BoardMeta }) {
           ) : (
             <>
               {groups.filter((g) => g.role !== "viewer").map((g) => <button key={g.id} className={c.groupId === g.id ? "on" : ""} onClick={() => (c.groupId === g.id ? setMenu(null) : g.people > 1 ? setTo(g) : void move(g.id))}><Icon name="folder" size={14} /><span>{g.name}</span>{c.groupId === g.id && <Icon name="check" size={14} />}</button>)}
-              {!groups.length && <div className="side-none">No spaces yet</div>}
-              {c.groupId && <button className="mute" onClick={() => move(null)}><Icon name="x" size={14} /><span>Remove from space</span></button>}
+              {c.groupId && <button className="mute" onClick={() => move(null)}><Icon name="x" size={14} /><span>Take out of the space</span></button>}
+              <input placeholder="New space…" maxLength={40} onKeyDown={(e) => { const v = e.currentTarget.value.trim(); if (e.key === "Enter" && v) void (async () => { try { await move(await cloud.newGroup(v)); } catch (x) { tell(x); } })(); if (e.key === "Escape") setMenu(null); e.stopPropagation(); }} />
             </>
           )}
         </div>,

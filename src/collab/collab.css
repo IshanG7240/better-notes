@@ -89,3 +89,5 @@
 .jl-ic { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 9px; color: var(--muted); background: var(--hover); } .jl-ic.on { color: #10b981; background: color-mix(in srgb, #10b981 18%, transparent); }
 .jl-row { display: flex; gap: 8px; } .jl-row input { flex: 1; min-width: 0; font-size: 13px; } .jl-row button { flex: none; }
 .modal.share-dlg select { font-size: 14px; }
+/* ---- what belongs to a heading starts a little further in ---- */
+.side-part > .board-row, .side-part > .side-none { margin-left: 18px; }

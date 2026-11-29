@@ -39,10 +39,10 @@ function Join({ token }: { token: string }) {
         {info ? (
           <>
             <h3>Join “{info.name}”</h3>
-            <p className="cb-sub"><b>{who}</b>{info.from && info.fromName ? ` (@${info.from})` : ""} shared this {info.kind === "group" ? "space" : "board"}{info.kind === "group" ? ` (${info.boards} board${info.boards === 1 ? "" : "s"})` : ""}. You could {info.role === "editor" ? "edit" : "view"} it, and the people in it would see your name.</p>
+            <p className="cb-sub"><b>{who}</b>{info.from && info.fromName ? ` (@${info.from})` : ""} shared this {info.kind === "group" ? "space" : "board"}{info.kind === "group" ? ` (${info.boards} board${info.boards === 1 ? "" : "s"})` : ""}. You could {info.role === "editor" ? "edit" : "view"} it.</p>
           </>
         ) : <h3>{info === null ? "This link no longer works" : "Opening the link…"}</h3>}
-        {info === null && <p className="cb-sub">Its owner turned it off or deleted what it led to. Ask them for a new one.</p>}
+        {info === null && <p className="cb-sub">Ask for a new one.</p>}
         {msg && <p className="cb-msg bad">{msg}</p>}
         <div className="acct-btns">
           {info && <button className="primary" autoFocus disabled={busy} onClick={() => { if (cloud.me()!.username) void go(); else useCollab.setState({ askName: { then: () => void go() } }); }}>{busy ? "Joining…" : `Join as @${cloud.me()!.username || "…"}`}</button>}

@@ -10,12 +10,14 @@ export const useCollab = create<{
   invites: Invite[];
   /** an invite link someone opened */
   join: string | null;
+  /** the sidebar's field for an invite link */
+  pasting: boolean;
   inbox: boolean;
   /** ask for a username, then do this */
   askName: null | { then?: () => void; first?: boolean };
   /** bumped when people, groups or names changed: lists read again */
   tick: number;
-}>(() => ({ share: null, join: null, invites: [], inbox: false, askName: null, tick: 0 }));
+}>(() => ({ share: null, join: null, pasting: false, invites: [], inbox: false, askName: null, tick: 0 }));
 
 export const signedIn = () => !!api.cloud?.me();
 export const bump = () => useCollab.setState((s) => ({ tick: s.tick + 1 }));
@@ -26,6 +28,7 @@ export async function refreshAll() {
   if (!signedIn()) return;
   await api.cloud!.refresh();
   await useStore.getState().refreshBoards();
+  await useStore.getState().settleBoards();
   try { useCollab.setState({ invites: await api.cloud!.invites() }); } catch { /* offline: next time */ }
   bump();
 }
@@ -42,7 +45,8 @@ export function startWatching(): () => void {
   let last = Date.now();
   const look = () => { if (document.visibilityState === "hidden" || Date.now() - last < 5000) return; last = Date.now(); void refreshAll(); };
   const pending = () => void import("../live/session").then((m) => m.syncPending());
-  const t = setInterval(look, 10_000);
+  const copies = () => { if (document.visibilityState !== "hidden") void import("../live/session").then((m) => m.keepCopies()); };
+  const t = setInterval(look, 10_000), k = setInterval(copies, 60_000), k1 = setTimeout(copies, 15_000);
   const link = () => { const j = keepJoin(); if (j) useCollab.setState({ join: j }); };
   window.addEventListener("hashchange", link);
   const j = takeJoin();
@@ -50,5 +54,5 @@ export function startWatching(): () => void {
   window.addEventListener("focus", look);
   window.addEventListener("online", pending);
   const first = setTimeout(() => { void refreshAll().then(askName); pending(); }, 1000);
-  return () => { clearInterval(t); clearTimeout(first); window.removeEventListener("focus", look); window.removeEventListener("online", pending); window.removeEventListener("hashchange", link); };
+  return () => { clearInterval(t); clearInterval(k); clearTimeout(k1); clearTimeout(first); window.removeEventListener("focus", look); window.removeEventListener("online", pending); window.removeEventListener("hashchange", link); };
 }

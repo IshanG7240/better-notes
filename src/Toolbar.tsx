@@ -6,7 +6,7 @@ import { isCard } from "./types";
 import { openShare } from "./collab/Share";
 import { Icon } from "./icons";
 
-type Hint = { what: string; keeps: string; keys: string };
+type Hint = { what: string; keys: string };
 
 function Btn({ icon, label, onClick, disabled, tip, on, hint }: { icon: string; label?: string; onClick: () => void; disabled?: boolean; tip?: string; on?: boolean; hint?: Hint }) {
   const b = (
@@ -16,14 +16,13 @@ function Btn({ icon, label, onClick, disabled, tip, on, hint }: { icon: string; 
     </button>
   );
   if (!hint) return b;
-  // a richer hover card than a plain tooltip: what it does, what it leaves alone, the shortcut
+  // a richer hover card than a plain tooltip: what it does, the shortcut
   return (
     <span className="hint-wrap">
       {b}
       <span className="hint glass" role="tooltip">
         <b>{label}</b>
         <span>{hint.what}</span>
-        <span className="hint-keeps">{hint.keeps}</span>
         <kbd>{hint.keys}</kbd>
       </span>
     </span>
@@ -96,26 +95,25 @@ export default function Toolbar() {
           <Btn
             icon="spread"
             label="Space out"
-            hint={{ what: "Evens out the gaps: cards and frames next to each other end up the same distance apart (too close: pushed apart, too far: pulled together). Frames fit snugly around their cards.", keeps: "The shape: order, zig-zags and staggered columns stay; nothing is lined up in rows. Pinned cards stay put. With something selected: only that (and inside selected frames).", keys: "Ctrl+E" }}
+            hint={{ what: "Evens out the gaps, keeps your layout.", keys: "Ctrl+E" }}
             onClick={() => st.organizeLayout("space")}
           />
           <Btn
             icon="organize"
             label="Line up"
-            hint={{ what: "Space out, plus connections read forwards: a connected card sitting before the card it comes from is moved just after it. Frames fit snugly.", keeps: "Your shape: nothing is redrawn as a tree or put in rows. Pinned cards stay put. With something selected: only that (and inside selected frames).", keys: "Ctrl+L" }}
+            hint={{ what: "Even gaps, and connections read forwards.", keys: "Ctrl+L" }}
             onClick={() => st.organizeLayout()}
           />
           <Btn
             icon="compact"
             label="Pack"
             hint={{
-              what: selBoxes ? "Rearranges what is selected tightly: selected frames, and selected cards together with the other selected cards of their frame." : "Rearranges the whole board tightly: frames side by side as sections, cards stacked in reading order.",
-              keeps: "Keeps the reading order, not the positions. Pinned cards stay put (and so does a frame holding one).",
+              what: "Rearranges everything tightly, in reading order.",
               keys: "Ctrl+Shift+L",
             }}
             onClick={() => st.compactLayout()}
           />
-          <Btn icon="pin" label={allPinned ? "Unpin" : "Pin"} tip="Pinned cards keep their position when you Space out, Line up or Pack" disabled={!selCards.length} on={allPinned} onClick={() => st.togglePin()} />
+          <Btn icon="pin" label={allPinned ? "Unpin" : "Pin"} tip="Keep in place when tidying up" disabled={!selCards.length} on={allPinned} onClick={() => st.togglePin()} />
           </span>
           <Btn icon="fit" label="Fit" tip="Fit everything on screen" onClick={() => useStore.setState((s) => ({ fitTick: s.fitTick + 1 }))} />
           <Sep />
@@ -151,8 +149,8 @@ export default function Toolbar() {
         </>
       )}
       <div className="tb-right">
-        <Btn icon="help" tip="Guide: how everything works · ? or F1" onClick={() => st.setModal("help")} />
-        <Btn icon={api.cloud ? "people" : "doc"} label="Share" tip={api.cloud ? "Invite people to this board, or make a snapshot of it" : api.account ? "Make a snapshot of this board that anyone with the link can open (the link is copied)" : "Save a snapshot as a single web page you can open in any browser or on your phone"} onClick={() => openShare()} />
+        <Btn icon="help" tip="Guide · ?" onClick={() => st.setModal("help")} />
+        <Btn icon={api.cloud ? "people" : "doc"} label="Share" tip={api.cloud ? "Share this board" : api.account ? "Copy a view-only link" : "Save as a web page"} onClick={() => openShare()} />
       {ghosts > 0 && (
         <div className="ghostbar">
           <span>{ghosts} assistant suggestion{ghosts > 1 ? "s" : ""}</span>
@@ -160,7 +158,7 @@ export default function Toolbar() {
           <button onClick={() => st.rejectGhosts()}>Reject</button>
         </div>
       )}
-      <Btn icon="sparkle" label="Assistant" tip="Open the assistant (chat history stays on this computer) · Ctrl+J" on={askOpen} onClick={() => st.setAskOpen(!askOpen)} />
+      <Btn icon="sparkle" label="Assistant" tip="Assistant · Ctrl+J" on={askOpen} onClick={() => st.setAskOpen(!askOpen)} />
       <div className="tb-ask">
         <input
           value={q}

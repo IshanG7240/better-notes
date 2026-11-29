@@ -2,7 +2,7 @@
 
 An AI-native freeform thinking canvas. Put ideas on cards, connect them, put them in frames, and let Claude help
 you expand, restructure and tidy your thinking. Boards are files on your own computer: no account needed. Sign
-in only if you want to: then boards can be copied to the cloud and edited by several people at once, on Linux, Windows, macOS and
+in only if you want to: then boards sync to your devices and can be edited by several people at once, on Linux, Windows, macOS and
 in the browser. See [Working together](#working-together), and [docs/web-setup.md](docs/web-setup.md) to host it.
 
 ## Download
@@ -11,7 +11,7 @@ Grab the latest build from the **[Releases page](https://github.com/IshanG7240/b
 
 | System | File |
 | --- | --- |
-| Windows | `Better-Notes-Setup-x.y.z.exe` (installer) or `Better-Notes-x.y.z-portable.exe` (no install) |
+| Windows | `Better-Notes-Setup.exe` (installer) or `Better-Notes-portable.exe` (no install) |
 | Linux | `.AppImage` (any distro: `chmod +x` it, then run) or `.deb` (Ubuntu/Debian) |
 | macOS | `.dmg` (`arm64` for Apple Silicon, `x64` for Intel) |
 
@@ -66,12 +66,12 @@ Pinned cards never move.
 
 Needs a hosted setup (the installers include it once its addresses are configured; see [docs/web-setup.md](docs/web-setup.md)).
 
-- **Sign in** from the sidebar and choose a username. Boards on your computer stay there; **Share** (or a board's folder menu → *Copy to cloud…*) makes a cloud copy.
+- **Sign in** from the sidebar and choose a username. Your boards then sync to all your devices; only you see them until you share one. (Ctrl+K → *New board only on this computer* makes one that never syncs.)
 - **Share** invites people by `@username` (they accept in their app) or with an invite link, to edit or only to view. **Spaces** hold boards for a team: everyone in a space can open all of its boards.
 - You see each other's cursors, selections and edits live; click someone's picture to follow their view. Two people can type in the same note.
 - Undo takes back only your own changes. Assistant suggestions stay private until you accept them; everyone uses their own API key.
 - Offline, edits stay on your device and are merged when you're back.
-- Text size, font and default card width belong to a cloud board, so it looks the same to everyone.
+- Text size, font and default card width belong to a synced board, so it looks the same to everyone.
 
 ## Build from source
 

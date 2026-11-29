@@ -72,6 +72,7 @@ class Session implements LiveBoard {
   private refusedAt = 0;
   private dropTimer: ReturnType<typeof setTimeout> | undefined;
   onFirst: ((ok: boolean) => void) | null = null;
+  private onFresh: ((ok: boolean) => void) | null = null;
 
   constructor(readonly id: string) { this.role = api.cloud?.meta(id)?.cloud?.role ?? "viewer"; }
   get canEdit() { return this.role !== "viewer"; }
@@ -97,11 +98,19 @@ class Session implements LiveBoard {
       onPending: (pending) => { markPending(this.id, pending); if (this.active) useLive.setState({ pending }); },
       beforeRemote: () => { if (this.active) this.flush(); },
       onStale: () => void this.restart(),
-      onSynced: () => this.onFirst?.(true),
+      onSynced: () => { this.onFirst?.(true); this.onFresh?.(true); },
     });
     if (pendingIds().includes(this.id)) this.provider.markOfflineEdits();
     if (isSeeded(this.doc)) return true;
     return Promise.race([first, new Promise<boolean>((r) => setTimeout(() => r(false), wait))]);
+  }
+
+  /** Connect and wait for what the server has (not only for this device's copy). */
+  async startFresh(wait = 15_000): Promise<boolean> {
+    const got = new Promise<boolean>((r) => setTimeout(() => r(false), wait));
+    const on = new Promise<boolean>((r) => { this.onFresh = r; });
+    await this.start(wait);
+    return Promise.race([on, got]);
   }
 
   /** Make it the board on screen. */
@@ -336,4 +345,25 @@ export async function syncPending() {
     for (const t = Date.now(); s.provider?.hasPending && Date.now() - t < 20_000; ) await new Promise((r) => setTimeout(r, 200));
     s.close();
   }
+}
+
+/** Keep a copy of every board of the account on this device, one at a time, so each opens offline. */
+let keeping = false, keptAt = 0;
+export async function keepCopies() {
+  if (keeping || !api.cloud?.me() || api.cloud.offline() || Date.now() - keptAt < 30 * 60_000) return;
+  keeping = true;
+  keptAt = Date.now();
+  const key = `bn.kept:${uid()}`;
+  let kept: Record<string, number> = {};
+  try { kept = JSON.parse(store.get(key) ?? "{}"); } catch { /* from the start */ }
+  try {
+    for (const b of useStore.getState().boards) {
+      if (!b.cloud || kept[b.id] === b.updatedAt || live?.id === b.id || api.cloud.offline()) continue;
+      const s = new Session(b.id);
+      let fresh = false;
+      try { fresh = await s.startFresh(); } finally { s.close(); }
+      if (fresh) { kept[b.id] = b.updatedAt; store.set(key, JSON.stringify(kept)); }
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  } finally { keeping = false; }
 }

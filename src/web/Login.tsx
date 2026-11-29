@@ -1,3 +1,4 @@
+import { GetApp } from "./GetApp";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
@@ -77,8 +78,8 @@ function Login({ sb, initialError, auth, onClose }: { sb: SupabaseClient; initia
   return (
     <div className="login">
       <div className="login-card glass">
-        <h1>{auth ? "Work together" : "Better Notes"}</h1>
-        <p className="login-sub">{auth ? "Sign in to copy boards to the cloud and work on them with others. The boards on this computer stay here unless you copy one yourself." : waitingJoin() ? "Someone shared a board with you. Sign in to open it." : "A freeform thinking canvas. Sign in to keep your boards in your account and open them anywhere."}</p>
+        <h1>{auth ? "Sign in" : "Better Notes"}</h1>
+        <p className="login-sub">{auth ? "Your boards sync to all your devices. Private until you share." : waitingJoin() ? "Someone shared a board with you. Sign in to open it." : "A canvas for thinking. Your boards on every device."}</p>
         {waiting ? <p className="login-sent">Finish signing in in your browser, then come back here.</p> : oauth.map((p) => (
           <button key={p} className="login-btn" disabled={busy} onClick={() => go(p)}>Continue with {NAMES[p] ?? p}</button>
         ))}
@@ -98,9 +99,10 @@ function Login({ sb, initialError, auth, onClose }: { sb: SupabaseClient; initia
         {error && <p className="login-error">{error}</p>}
         {onClose ? <button className="quiet" onClick={onClose}>Not now</button> : (
           <p className="login-foot">
-            <a href="privacy.html" target="_blank" rel="noreferrer">Privacy</a> · <a href="https://github.com/IshanG7240/better-notes" target="_blank" rel="noreferrer">Source</a> · <a href="https://github.com/IshanG7240/better-notes/releases/latest" target="_blank" rel="noreferrer">Desktop app</a>
+            <a href="privacy.html" target="_blank" rel="noreferrer">Privacy</a> · <a href="https://github.com/IshanG7240/better-notes" target="_blank" rel="noreferrer">Source</a>
           </p>
         )}
+        {!onClose && <GetApp />}
       </div>
     </div>
   );

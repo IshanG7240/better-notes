@@ -1,9 +1,11 @@
 ## What's new in 0.2.0
 
-- **Work together:** sign in (sidebar), choose a username, copy a board to the cloud and invite people with **Share**. Everyone sees edits and cursors live, on Linux, Windows, macOS and in the browser.
+- **Work together:** sign in (sidebar), choose a username, and invite people with **Share**. Everyone sees edits and cursors live, on Linux, Windows, macOS and in the browser.
 - **Spaces:** boards for a team, with people who can edit or only view.
 - **Works offline too:** edits are kept on your device and merged when you're back online.
-- Boards on your computer stay on your computer unless you copy one to the cloud yourself.
+- **Simpler:** one list of boards, fewer hints, one name for each thing (connections, snapshots, frames).
+- **Updates by itself** from now on (Windows installer, Linux AppImage).
+- **Synced to your devices** when you're signed in. Only you see them until you share one.
 
 ## What's new in 0.1.5
 
@@ -37,8 +39,8 @@
 
 | System | File |
 | --- | --- |
-| **Windows** (installer) | `Better-Notes-Setup-<version>.exe` |
-| **Windows** (no install, run from anywhere) | `Better-Notes-<version>-portable.exe` |
+| **Windows** (installer) | `Better-Notes-Setup.exe` |
+| **Windows** (no install, run from anywhere) | `Better-Notes-portable.exe` |
 | **Linux** | `.AppImage` (any distro) or `.deb` (Ubuntu/Debian) |
 | **macOS** | `.dmg` (`arm64` = Apple Silicon, `x64` = Intel) |
 

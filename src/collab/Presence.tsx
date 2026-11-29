@@ -32,8 +32,8 @@ export function LiveBar() {
     return (
       <div className="livebar">
         {online
-          ? <button className="chip link warn" title="Changes made here stay on this computer. The cloud board is the one that syncs." onClick={() => void useStore.getState().openBoard(online)}>Backup · <b>Open cloud board</b></button>
-          : <button className="chip link none" title="Only you, and only here. Click to copy it to the cloud." onClick={() => useCollab.setState({ share: { local: here } })}>This computer only</button>}
+          ? <button className="chip link warn" title="Changes made here stay on this computer. The board itself is in the list on the left." onClick={() => void useStore.getState().openBoard(online)}>Old copy · <b>Open board</b></button>
+          : <button className="chip link none" title="Only you, and only here. Click to sync it." onClick={() => useCollab.setState({ share: { local: here } })}>This computer only</button>}
       </div>
     );
   }

@@ -38,7 +38,7 @@ export async function shareBoard() {
   const res = await api.share.save(name, html, board.id);
   if (res.ok && res.url) {
     const copied = await navigator.clipboard?.writeText(res.url).then(() => true, () => false);
-    useStore.setState({ note: `${copied ? "Link copied" : "Snapshot link"}: ${res.url} · Anyone with the link can view the board as it is now; update the snapshot after changes. Remove it in Share or Settings → Account.` });
-  } else if (res.ok) useStore.setState({ note: `Saved a snapshot. Open it in any browser, or send the file to your phone.` });
+    useStore.setState({ note: `${copied ? "Link copied" : "Snapshot link"}: ${res.url} · Anyone with the link can view it.` });
+  } else if (res.ok) useStore.setState({ note: `Saved as a web page.` });
   else if (res.error) useStore.setState({ error: res.error });
 }

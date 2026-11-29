@@ -757,3 +757,7 @@ button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, 
 .acct-shares li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; }
 .acct-msg { margin: 0; font-size: 13px; color: var(--accent); }
 button.danger { border-color: var(--risk); color: var(--risk); }
+
+/* ---- the website: get the desktop app ---- */
+.get-app { position: relative; padding: 6px 8px 10px; } .get-app > button { width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 13px; }
+.get-list { display: flex; flex-direction: column; margin-bottom: 4px; } .get-list a { padding: 7px 10px; border-radius: 8px; font-size: 13px; color: var(--muted); text-decoration: none; } .get-list a.on { color: var(--text); font-weight: 600; } .get-list a:hover { background: var(--hover); }

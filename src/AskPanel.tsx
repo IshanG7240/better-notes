@@ -76,7 +76,7 @@ export default function AskPanel() {
           <div className="ask-empty">
             <Icon name="sparkle" size={28} />
             <h3>What are you thinking about?</h3>
-            <p>{hasKey ? "Ask anything about this board. I read your cards, answer in plain words, and can suggest new cards, connections or edits you accept or reject." : "Add your Anthropic API key in Settings to use this."}</p>
+            <p>{hasKey ? "Ask anything about this board." : "Add your Anthropic API key in Settings to use this."}</p>
             <div className="ask-sug">{SUGGEST.map((t) => <button key={t} onClick={() => send(t)} disabled={!hasKey}>{t}</button>)}</div>
           </div>
         )}

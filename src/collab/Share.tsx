@@ -36,27 +36,17 @@ export function ShareDialog() {
 
 function LocalShare({ id, close }: { id: string; close: () => void }) {
   const name = useStore((s) => (s.board.id === id ? s.board.name : s.boards.find((b) => b.id === id)?.name)) || "Untitled";
-  const [group, setGroup] = useState("");
   const [busy, setBusy] = useState(false);
-  const groups = api.cloud!.groups().filter((g) => g.role !== "viewer");
-  const g = groups.find((x) => x.id === group);
   return (
     <>
       <h3>Share “{name}”</h3>
-      <p className="cb-sub">This board is on this computer only. Copy it to the cloud to work on it with others; the one here stays as a backup.</p>
+      <p className="cb-sub">This board is only on this computer.</p>
       {signedIn() ? (
         <>
-          <label>Where
-            <select value={group} onChange={(e) => setGroup(e.target.value)}>
-              <option value="">Cloud (only me, until I invite someone)</option>
-              {groups.map((x) => <option key={x.id} value={x.id}>{x.name}{x.people > 1 ? ` (${x.people} people)` : ""}</option>)}
-            </select>
-          </label>
-          {g && g.people > 1 && <p className="cb-warn">Everyone in “{g.name}” will be able to open it.</p>}
           <button className="primary" disabled={busy} onClick={async () => {
             setBusy(true);
-            try { await useStore.getState().putOnline(id, group || undefined); const now = useStore.getState().board.id; if (api.cloud!.has(now)) useCollab.setState({ share: { board: now } }); else close(); } catch (e) { tell(e); } finally { setBusy(false); }
-          }}><Icon name="cloud" size={16} /> {busy ? "Copying…" : "Copy to cloud"}</button>
+            try { await useStore.getState().putOnline(id); const now = useStore.getState().board.id; if (api.cloud!.has(now)) useCollab.setState({ share: { board: now } }); else close(); } catch (e) { tell(e); } finally { setBusy(false); }
+          }}><Icon name="cloud" size={16} /> {busy ? "Syncing…" : "Sync and share"}</button>
         </>
       ) : (
         <button className="primary" onClick={() => { close(); api.cloud!.signIn(); }}>Sign in to share</button>
@@ -148,7 +138,7 @@ function People({ t, close }: { t: Target; close: () => void }) {
         <div className="join-link">
           <div className="jl-top">
             <span className={`jl-ic${join ? " on" : ""}`}><Icon name="link" size={16} /></span>
-            <span className="ppl-n"><b>{join ? "Invite link is on" : "Invite link"}</b><i>{join ? "Anyone who has it can sign in and join" : "For people whose username you don't know"}</i></span>
+            <span className="ppl-n"><b>{join ? "Invite link is on" : "Invite link"}</b><i>Anyone with it can join</i></span>
             <select value={joinAs} disabled={busy} onChange={(e) => { const v = e.target.value as "editor"; setJoinAs(v); if (join) void run(async () => { setJoin(await cloud.setLink(t, v)); }); }}><option value="editor">Can edit</option><option value="viewer">Can view</option></select>
             {!join && <button className="primary" disabled={busy} onClick={makeLink}>Create link</button>}
           </div>
@@ -203,7 +193,7 @@ function People({ t, close }: { t: Target; close: () => void }) {
       {isBoard && role !== "viewer" && api.account && (
         <div className="cb-link">
           <span className="nm">Snapshot</span>
-          <p className="cb-sub">A frozen copy of the board as it is now. Anyone with its link can look at it, without an account.</p>
+          <p className="cb-sub">A view-only copy anyone with the link can open.</p>
           <div className="acct-btns">
             {/* (the page is drawn from the board on screen) */}
             {useStore.getState().board.id === t.board && <button disabled={busy} onClick={() => run(async () => { await shareBoard(); const s = await api.account!.shares(); setLink(s.find((x) => x.boardId === t.board)?.url ?? null); })}>{link ? "Update and copy its link" : "Make a snapshot"}</button>}

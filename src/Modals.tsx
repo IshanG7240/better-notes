@@ -53,7 +53,6 @@ export function UsageChip() {
             {u.budget > 0 && (
               <p className="muted small">{money(u.total.cost)} of ${u.budget} credits used · {money(Math.max(0, u.budget - u.total.cost))} left</p>
             )}
-            <p className="muted small">Output includes thinking tokens. Estimates from list prices. Claude Code is not counted here.</p>
           </div>
         </>
       )}
@@ -74,7 +73,7 @@ export function Toasts() {
   return <div className={`toast glass${error ? " err" : ""}`} onClick={clearToast}>{error ?? note}</div>;
 }
 
-const COMMANDS: { id: AskAction | "space" | "organize" | "compact" | "frame" | "aigroup" | "help" | "guide"; label: string; hint: string; icon: string }[] = [
+const COMMANDS: { id: AskAction | "space" | "organize" | "compact" | "frame" | "aigroup" | "help" | "guide" | "local"; label: string; hint: string; icon: string }[] = [
   { id: "dump", label: "Brain dump → board", hint: "paste messy text, get structure", icon: "🧠" },
   { id: "expand", label: "Expand selection", hint: "add children to selected cards", icon: "🌱" },
   { id: "rewrite", label: "Rewrite selection…", hint: "reword cards", icon: "✎" },
@@ -91,6 +90,7 @@ const COMMANDS: { id: AskAction | "space" | "organize" | "compact" | "frame" | "
   { id: "compact", label: "Pack (rearrange in reading order; selection, else board)", hint: "Ctrl+Shift+L", icon: "▤" },
   { id: "arrange", label: "Assistant: arrange into sections", hint: "assistant", icon: "▦" },
   { id: "doc", label: "Board → document", hint: "PRD, docs, outline, summary…", icon: "📄" },
+  ...(api.cloud && !api.web ? [{ id: "local" as const, label: "New board only on this computer", hint: "never synced", icon: "＋" }] : []),
   { id: "help", label: "Help: how everything works", hint: "? or F1", icon: "?" },
   { id: "guide", label: "Open the Getting started board", hint: "hands-on guide", icon: "🧭" },
 ];
@@ -112,6 +112,7 @@ export function Palette() {
     if (c.id === "split" || c.id === "dump" || c.id === "doc" || c.id === "rewrite" || c.id === "expand" || c.id === "risks" || c.id === "gaps" || c.id === "connect" || c.id === "arrange" || c.id === "condense") st.setAskAction(c.id);
     else if (c.id === "space") st.organizeLayout("space");
     else if (c.id === "help") return st.setModal("help");
+    else if (c.id === "local") return void st.newBoard({ local: true });
     else if (c.id === "guide") return void st.addGuideBoard();
     else if (c.id === "organize") st.organizeLayout();
     else if (c.id === "compact") st.compactLayout();
@@ -222,9 +223,9 @@ export function SettingsModal() {
                   <div className="top"><span className="nm">Anthropic API key</span>{settings.hasKey && <span className="ok">● saved</span>}</div>
                   <input type="password" value={key} placeholder={settings.hasKey ? "Leave blank to keep the current key" : "sk-ant-…"} onChange={(e) => setKey(e.target.value)} />
                   {api.web ? (
-                    <p className="hint">Stored only in this browser (never in your account) and sent only to Anthropic. Each browser you use needs it once; signing out removes it. Get one at console.anthropic.com.</p>
+                    <p className="hint">Stays in this browser. Get one at console.anthropic.com.</p>
                   ) : (
-                    <p className="hint">Stored only on this computer (OS keyring when available). Used by the assistant; the Claude Code panel uses your own Claude login.</p>
+                    <p className="hint">Stays on this computer.</p>
                   )}
                 </div>
                 <div className="set-row">
@@ -251,27 +252,24 @@ export function SettingsModal() {
                     <option value="auto">Apply — adds and edits happen right away, removals wait (recommended)</option>
                     <option value="full">Autopilot — everything happens right away, one-click undo</option>
                   </select>
-                  <p className="hint">Also switchable from the assistant panel. Applied changes can always be undone with the turn's Undo button or Ctrl+Z.</p>
                 </div>
                 <div className="set-row">
                   <span className="nm">Credit budget ($)</span>
                   <input type="number" min="0" value={budget} onChange={(e) => setBudget(e.target.value)} />
-                  <p className="hint">Drives the progress bar next to the usage counter.</p>
                 </div>
               </>
             )}
             {tab === "canvas" && (
               <>
                 <h4>Canvas</h4>
-                <Slider name="Default card width" hint="For cards you haven't resized by hand. Re-organizes the board." val={S.cardDefault} min={300} max={900} step={20} set={S.setCardDefault} fmt={(n) => `${n}px`} />
+                <Slider name="Default card width" val={S.cardDefault} min={300} max={900} step={20} set={S.setCardDefault} fmt={(n) => `${n}px`} />
                 <Slider name="Connection opacity" val={S.lineOpacity} min={0.1} max={1} step={0.05} set={S.setLineOpacity} />
-                <Slider name="Dimmed connection opacity" hint="Focus mode: connections that don't touch the selected or hovered card." val={S.dimOpacity} min={0} max={0.6} step={0.01} set={S.setDimOpacity} />
+                <Slider name="Dimmed connection opacity" val={S.dimOpacity} min={0} max={0.6} step={0.01} set={S.setDimOpacity} />
               </>
             )}
             {tab === "input" && (
               <>
                 <h4>Touchpad & mouse</h4>
-                <p className="set-sub">Pan by click-and-drag. Everything below zooms.</p>
                 <Slider name="Two-finger scroll" val={S.panSpeed} min={0.1} max={4} step={0.05} set={S.setPanSpeed} />
                 <Slider name="Pinch" val={S.pinchSpeed} min={0.2} max={4} step={0.1} set={S.setPinchSpeed} />
                 <Slider name="Mouse wheel" val={S.zoomSpeed} min={0.15} max={3} step={0.05} set={S.setZoomSpeed} />
@@ -288,7 +286,7 @@ export function SettingsModal() {
                     ))}
                   </div>
                 </div>
-                <Slider name="Text size" hint="Scales cards, outline and chat. Individual cards can still be adjusted." val={S.fontScale} min={0.7} max={1.8} step={0.1} set={S.setFontScale} />
+                <Slider name="Text size" val={S.fontScale} min={0.7} max={1.8} step={0.1} set={S.setFontScale} />
                 <div className="set-row">
                   <span className="nm">Theme</span>
                   <div className="themes set-themes">
@@ -404,8 +402,8 @@ const HELP: { id: string; icon: string; label: string; body: ReactNode }[] = [
     <>
       <h4>Your data</h4>
       <ul>
-        <li>{api.cloud ? (api.web ? "Boards are saved automatically to your account." : "Boards are saved automatically, on this computer. Only boards you copy to the cloud leave it.") : "Boards are saved automatically, only on this computer."} If you use the assistant, the relevant cards go to Anthropic.</li>
-        {api.cloud && <li><b>Working together:</b> <b>Share</b> invites people by @username to edit or view a cloud board, or makes an invite link; <b>Spaces</b> (sidebar) share many boards with the same people. Click a picture in the top bar to follow someone. Undo takes back only your own changes; assistant suggestions stay private until you accept them.</li>}
+        <li>{api.cloud ? (api.web ? "Boards are saved automatically to your account." : "Boards are saved automatically, and synced to your devices when you're signed in.") : "Boards are saved automatically, only on this computer."} If you use the assistant, the relevant cards go to Anthropic.</li>
+        {api.cloud && <li><b>Working together:</b> <b>Share</b> invites people by @username to edit or view a board, or makes an invite link. Put boards in a <b>space</b> (folder button) to share them with the same people. Click a picture in the top bar to follow someone. Undo takes back only your own changes; assistant suggestions stay private until you accept them.</li>}
         <li>Older versions of each board are kept for about a day.</li>
         <li><b>Snapshot</b> (in <b>Share</b>): a frozen copy of a board as a web page, to send to anyone or open on your phone.</li>
         <li>Data folder: <code>%APPDATA%\better-notes</code> on Windows, <code>~/.config/better-notes</code> on Linux, <code>~/Library/Application Support/better-notes</code> on macOS.</li>

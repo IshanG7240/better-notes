@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
 import type { Board } from "../types";
 import { download } from "./backend";
-import { BringBoards } from "../collab/BringBoards";
+import { OldCopies } from "../collab/OldCopies";
 import { UsernameForm } from "../collab/Username";
 
 /** Settings → Account (web version): who is signed in, moving boards in and out, shared links, deleting the account. */
@@ -72,22 +72,22 @@ export function AccountTab() {
         <>
           <div className="set-row">
             <div className="top"><span className="nm">Signed in as {acct.email}</span></div>
-            {left > 0 && <p className="cb-warn">{left} cloud board{left === 1 ? " has" : "s have"} edits that haven't been sent yet. Signing out now loses them: wait until you are back online.</p>}
+            {left > 0 && <p className="cb-warn">{left} board{left === 1 ? " has" : "s have"} edits that haven't been sent yet. Signing out now loses them.</p>}
             <div className="acct-btns"><button disabled={!!busy} onClick={() => run("out", async () => {
               const n = (await import("../live/session")).unsynced();
               if (n && !left) { setLeft(n); return; } // say so first; the second click means it
               await acct.signOut();
             })}>{left > 0 ? "Sign out anyway" : "Sign out"}</button></div>
           </div>
-          {api.cloud && <div className="set-row"><UsernameForm label="Save" /><p className="hint">Others invite you to their boards with your username. After a change, the old one stays yours for 30 days.</p></div>}
+          {api.cloud && <div className="set-row"><UsernameForm label="Save" /></div>}
         </>
       ) : api.cloud ? (
         <div className="set-row">
-          <p className="set-sub">Sign in to copy boards to the cloud and work on them with others. Boards on this computer stay here unless you copy one yourself.</p>
+          <p className="set-sub">Your boards on every device.</p>
           <div className="acct-btns"><button className="primary" onClick={() => { useStore.getState().setModal(null); api.cloud!.signIn(); }}>Sign in</button></div>
         </div>
       ) : (
-        <p className="set-sub">Boards are kept in this browser only. Download them now and then so you have a copy.</p>
+        <p className="set-sub">Boards are kept in this browser only.</p>
       )}
       {api.web && <div className="set-row">
         <span className="nm">Move boards in and out</span>
@@ -96,13 +96,12 @@ export function AccountTab() {
           <button disabled={!!busy} onClick={exportAll}>{busy === "export" ? "Preparing…" : "Download all boards"}</button>
         </div>
         <input ref={file} type="file" accept=".json,application/json" multiple hidden onChange={(e) => { importFiles(e.target.files); e.target.value = ""; }} />
-        <p className="hint">From the desktop app: pick the files in its <code>boards</code> folder (Windows <code>%APPDATA%\better-notes\boards</code>, Linux <code>~/.config/better-notes/boards</code>, macOS <code>~/Library/Application Support/better-notes/boards</code>). A downloaded file imports here too.</p>
       </div>}
-      {acct && api.cloud && !api.web && <BringBoards />}
+      {acct && api.cloud && !api.web && <OldCopies />}
       {acct && (
         <div className="set-row">
           <span className="nm">Snapshots</span>
-          {shares === null ? <p className="hint">Loading…</p> : shares.length === 0 ? <p className="hint">None. Share → Snapshot makes a frozen copy of a board that anyone with its link can open.</p> : (
+          {shares === null ? <p className="hint">Loading…</p> : shares.length === 0 ? <p className="hint">None.</p> : (
             <ul className="acct-shares">
               {shares.map((s) => (
                 <li key={s.boardId}>
@@ -117,8 +116,8 @@ export function AccountTab() {
       {acct && (
         <div className="set-row">
           <span className="nm">Delete account</span>
-          <p className="hint">Deletes your account and every cloud board you own, with its chats and snapshots, for good{api.web ? ". Download your boards first if you want to keep them" : ". Boards on this computer stay"}. Type DELETE to confirm.</p>
-          {lost.length > 0 && <p className="cb-warn">Other people would lose: {lost.map((b) => b.name || "Untitled").join(", ")}. To keep one for them, hand it over first (Share → the person → Make owner).</p>}
+          <p className="hint">Deletes your account and all your boards in it. Type DELETE to confirm.</p>
+          {lost.length > 0 && <p className="cb-warn">Other people would lose: {lost.map((b) => b.name || "Untitled").join(", ")}.</p>}
           <div className="acct-btns">
             <input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="DELETE" style={{ width: 120 }} />
             <button className="danger" disabled={confirm !== "DELETE" || !!busy} onClick={() => run("delete", acct.deleteAccount)}>Delete my account</button>

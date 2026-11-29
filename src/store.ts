@@ -174,7 +174,8 @@ interface State {
   setAskDraft(t: string): void;
   clearToast(): void;
   saveNow(): Promise<void>;
-  newBoard(where?: { cloud: true; groupId?: string }): Promise<void>;
+  /** signed in: in the cloud, unless it says otherwise */
+  newBoard(where?: Where): Promise<void>;
   /** make an online copy of a board on this computer, and open it */
   putOnline(id: string, groupId?: string): Promise<void>;
   /** online copies of several of this computer's boards, without opening them; what couldn't be copied, and why */
@@ -182,6 +183,8 @@ interface State {
   /** the open board can't stay open (deleted, access ended): go to another one */
   leaveBoard(id: string): Promise<void>;
   refreshBoards(): Promise<void>;
+  /** signed in: boards that are only on this computer sync by themselves, and copies left here that hold nothing of their own go out of sight */
+  settleBoards(): Promise<void>;
   addSampleBoard(): Promise<void>;
   addGuideBoard(): Promise<void>;
   openBoard(id: string): Promise<void>;
@@ -305,10 +308,20 @@ async function show(id: string, extra: { fitOnly?: string[] } = {}): Promise<boo
   if (b) useStore.setState((st) => ({ board: b, fitTick: st.fitTick + 1, ...extra }));
   return !!b;
 }
-/** Save a new board where new boards go (the web version: online; the desktop: this computer) and open it. */
-async function addAndShow(b: Board, extra: { fitOnly?: string[] } = {}, where?: { cloud: true; groupId?: string }) {
-  if (where && api.cloud) await api.cloud.create(b, where.groupId);
-  else await api.boards.save(b);
+type Where = { cloud: true; groupId?: string } | { local: true };
+/** Save a new board where new boards go (signed in: the cloud; otherwise this computer) and open it. */
+async function addAndShow(b: Board, extra: { fitOnly?: string[] } = {}, where?: Where) {
+  const auto = !where && !api.web && !!api.cloud?.me();
+  if (auto || (where && "cloud" in where && api.cloud)) {
+    try { await api.cloud!.create(b, where && "cloud" in where ? where.groupId : undefined); } catch (e) {
+      if (!auto) throw e;
+      await api.boards.save(b);
+      useStore.setState({ note: "You're offline: this board is on this computer for now and syncs by itself later." });
+    }
+  } else {
+    await api.boards.save(b);
+    if (where && "local" in where) keepHere(b.id);
+  }
   if (!api.cloud?.has(b.id)) useStore.setState((st) => ({ board: b, fitTick: st.fitTick + 1, ...extra }));
   else await show(b.id, extra);
   useStore.setState({ boards: await api.boards.list() });
@@ -321,13 +334,30 @@ function onlineCopy(b: Board): Board {
   return { ...b, id: newId(), nodes, edges: b.edges.filter((e) => !e.data?.ghost && have.has(e.source) && have.has(e.target)), look: prefLook(), updatedAt: Date.now() };
 }
 /** which boards of this computer have an online copy already (this computer's boards → online boards) */
-export const onlineCopies = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem("bn.copies") || "{}"); } catch { return {}; } };
+const getJson = <T = string,>(k: string): Record<string, T> => { try { return JSON.parse(localStorage.getItem(k) || "{}"); } catch { return {}; } };
+const setJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* only a hint */ } };
+export const onlineCopies = (): Record<string, string> => getJson("bn.copies");
 /** the online copy of a board on this computer, if it has one that is still there */
 export const onlineCopyOf = (id: string, boards: BoardMeta[]): string | undefined => {
   const c = onlineCopies()[id];
   return c && !boards.find((b) => b.id === id)?.cloud && boards.some((b) => b.cloud && b.id === c) ? c : undefined;
 };
-const noteCopy = (local: string, online: string) => { try { localStorage.setItem("bn.copies", JSON.stringify({ ...onlineCopies(), [local]: online })); } catch { /* only a hint */ } };
+const noteCopy = (local: string, online: string) => setJson("bn.copies", { ...onlineCopies(), [local]: online });
+/** what a board says (not where things are): to tell whether the copy that stayed here holds anything of its own */
+const parts = (b: Board) => [
+  ...b.nodes.filter((n) => !n.data.ghost).map((n) => JSON.stringify([n.id, n.data.title ?? "", isCard(n) ? [n.data.bullets ?? "", n.data.kind] : ""])),
+  ...b.edges.filter((e) => !e.data?.ghost).map((e) => JSON.stringify([e.source, e.target, e.label ?? ""])),
+].sort();
+/** moved boards whose copy here (never deleted) still says what was moved: [what it said, the file's time when checked] */
+const moved = () => getJson<[string, number]>("bn.moved");
+const noteMoved = (id: string, said: string, at: number) => setJson("bn.moved", { ...moved(), [id]: [said, at] });
+/** a moved board's copy on this computer that nobody needs to see */
+export const putAway = (b: BoardMeta, boards: BoardMeta[]): boolean =>
+  !b.cloud && !!api.cloud?.me() && moved()[b.id]?.[1] === b.updatedAt && (onlineCopies()[b.id] === "gone" || !!onlineCopyOf(b.id, boards));
+/** boards meant to stay on this computer */
+const keepHere = (id: string) => setJson("bn.keep", { ...getJson("bn.keep"), [id]: "1" });
+const tries = new Map<string, number>(); // (a board that can't be synced isn't tried for ever)
+let settling = false;
 
 /** An AI turn belongs to the board it started on: stop it (and its spending) before leaving that board. */
 async function stopAskForSwitch(get: () => State) {
@@ -550,7 +580,8 @@ export const useStore = create<State>()((set, get) => ({
       await api.boards.save(b);
       boards = await api.boards.list();
     }
-    let open = boards[0].id;
+    const left = onlineCopies();
+    let open = (boards.find((b) => left[b.id] !== "gone" || !api.cloud?.me()) ?? boards[0]).id;
     let seeded = false;
     if (!pref("sampleSeeded", false)) {
       // one-time: add the sample board and open it
@@ -605,7 +636,8 @@ export const useStore = create<State>()((set, get) => ({
     const copy = onlineCopy(b);
     await addAndShow(copy, {}, { cloud: true, groupId });
     noteCopy(id, copy.id);
-    set({ note: "This is the cloud board. The one on this computer stays as it was, as a backup." });
+    noteMoved(id, parts(b).join(), 0);
+    await get().settleBoards();
   },
   async copyOnline(ids, onDone) {
     await get().saveNow();
@@ -629,6 +661,7 @@ export const useStore = create<State>()((set, get) => ({
         const copy = onlineCopy(b);
         await api.cloud!.create(copy, g ? groups.get(g) : undefined);
         noteCopy(id, copy.id);
+        noteMoved(id, parts(b).join(), 0);
         done++;
         onDone?.(done);
       } catch (e) { failed.push(`${m.name || "Untitled"}: ${(e as Error).message}`); }
@@ -638,7 +671,40 @@ export const useStore = create<State>()((set, get) => ({
     // carry on in the online copy: what is done in the one on this computer reaches nobody
     const now = onlineCopyOf(get().board.id, get().boards);
     if (now) await get().openBoard(now);
+    await get().settleBoards();
     return { done, failed };
+  },
+  async settleBoards() {
+    if (settling || api.web || !api.cloud?.me() || api.cloud.offline()) return;
+    settling = true;
+    try {
+      const el = document.activeElement;
+      const typing = el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+      const keep = getJson("bn.keep"), known = onlineCopies();
+      const ids = get().boards.filter((b) => !b.cloud && !known[b.id] && !keep[b.id] && b.name !== GUIDE_NAME && !b.name.startsWith("Sample · ") && (tries.get(b.id) ?? 0) < 3).map((b) => b.id);
+      if (ids.length && !typing && !get().asking) {
+        ids.forEach((id) => tries.set(id, (tries.get(id) ?? 0) + 1));
+        await get().copyOnline(ids);
+      }
+      const boards = get().boards, copies = onlineCopies();
+      let changed = false;
+      for (const b of boards) {
+        if (b.cloud || !copies[b.id] || b.id === get().board.id || moved()[b.id]?.[1] === b.updatedAt) continue;
+        const here = await api.boards.load(b.id);
+        if (!here) continue;
+        const was = moved()[b.id];
+        const say = parts(here);
+        let same = was?.[0] === say.join();
+        if (!was && onlineCopyOf(b.id, boards)) {
+          // moved before this was kept track of: out of sight only if the cloud board has everything it says
+          const there = await api.boards.load(copies[b.id]);
+          const has = new Set(there ? parts(there) : []);
+          same = !!there && say.every((p) => has.has(p));
+        }
+        if (same) { noteMoved(b.id, say.join(), b.updatedAt); changed = true; }
+      }
+      if (changed) set({ boards: await api.boards.list() });
+    } catch (e) { console.warn("boards:", (e as Error).message); } finally { settling = false; }
   },
   async openBoard(id) {
     if (id === get().board.id) return;
@@ -665,6 +731,7 @@ export const useStore = create<State>()((set, get) => ({
     if (cloud) {
       leaving.add(id); // its live session ends without a message
       try { await api.cloud!.remove(id); } catch (e) { leaving.delete(id); set({ error: (e as Error).message }); return; }
+      for (const [here, there] of Object.entries(onlineCopies())) if (there === id) noteCopy(here, "gone"); // (or its old copy would come back)
     } else await api.boards.remove(id);
     api.chat.kill(id);
     if (cloud) await (await import("./live/session")).forget(id);
@@ -674,7 +741,7 @@ export const useStore = create<State>()((set, get) => ({
       await api.boards.save(b);
       boards = await api.boards.list();
     }
-    if (id === get().board.id) for (const b of boards) if (b.id !== id && (await show(b.id))) break;
+    if (id === get().board.id) for (const b of boards) if (b.id !== id && !putAway(b, boards) && (await show(b.id))) break;
     set({ boards });
   },
   rename: (name) => set((s) => ({ board: { ...s.board, name } })),

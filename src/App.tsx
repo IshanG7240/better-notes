@@ -10,12 +10,13 @@ import { Icon } from "./icons";
 import ChatPanel from "./ChatPanel";
 import AskPanel from "./AskPanel";
 import { DocView, HelpModal, Palette, SettingsModal, Toasts, UsageChip } from "./Modals";
-import { onlineCopyOf, persistBoard, useStore } from "./store";
+import { onlineCopyOf, persistBoard, putAway, useStore } from "./store";
 import { live } from "./live/current";
 import { InviteBell, LiveBar } from "./collab/Presence";
 import { ShareDialog } from "./collab/Share";
 import { Tile, ago, colorOf, useShut } from "./collab/boardlook";
 import { CloudRowButtons, CloudSections, Section, SignInRow } from "./collab/SideSections";
+import { GetApp } from "./web/GetApp";
 import { JoinDialog } from "./collab/Join";
 import { UsernamePrompt } from "./collab/Username";
 import { startWatching, useCollab } from "./collab/state";
@@ -65,9 +66,8 @@ function Sidebar() {
   const board = useStore(useShallow((s) => ({ id: s.board.id, name: s.board.name })));
   const [find, setFind] = useState("");
   const hit = (b: { name: string; group?: string }) => !find.trim() || `${b.name || "Untitled"} ${b.group ?? ""}`.toLowerCase().includes(find.trim().toLowerCase());
-  const here = allBoards.filter((b) => !b.cloud && hit(b)); // online boards have their own sections
+  const here = allBoards.filter((b) => !b.cloud && hit(b) && (b.id === board.id || !putAway(b, allBoards))); // online boards have their own sections
   const boards = here.filter((b) => !onlineCopyOf(b.id, allBoards));
-  const backups = here.filter((b) => !boards.includes(b)); // what was put online: the copy that stayed here
   useCollab((s) => s.tick); // (their groups changed)
   const [armed, setArmed] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -102,7 +102,7 @@ function Sidebar() {
       {b.cloud && !b.cloud.mine && b.cloud.owner && <span className="bn-own" title={`Owner: @${b.cloud.owner}`}>@{b.cloud.owner}</span>}
       {b.cloud?.shared && b.cloud.mine && <span className="bn-sh" title="Others can open this board"><Icon name="people" size={14} /></span>}
       <span className="bn-ago" title={`Last changed ${new Date(b.updatedAt).toLocaleString()}`}>{ago(b.updatedAt)}</span>
-      {!b.cloud && <span className={`cb-row${menu === b.id || armed === b.id ? " on" : ""}`}><button className="grp-btn row-ic" title="Put this board in a space (the assistant can read the other boards of the same space)" onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenuPos({ x: r.right, y: r.bottom + 4 }); setMenu(menu === b.id ? null : b.id); }}><Icon name="folder" size={14} /></button>
+      {!b.cloud && <span className={`cb-row${menu === b.id || armed === b.id ? " on" : ""}`}><button className="grp-btn row-ic" title="Move to a space" onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenuPos({ x: r.right, y: r.bottom + 4 }); setMenu(menu === b.id ? null : b.id); }}><Icon name="folder" size={14} /></button>
       <button
         className={`row-ic${armed === b.id ? " armed" : ""}`}
         title={armed === b.id ? "Click again to delete" : "Delete"}
@@ -119,8 +119,8 @@ function Sidebar() {
         <div className="grp-menu glass" style={{ left: Math.max(8, menuPos.x - 200), top: Math.min(menuPos.y, window.innerHeight - 260) }} onClick={(e) => e.stopPropagation()}>
           <div className="grp-title">Space</div>
           {groupNames.map((g) => <button key={g} className={b.group === g ? "on" : ""} onClick={() => assign(b.id, g)}><Icon name="folder" size={14} /><span>{g}</span>{b.group === g && <Icon name="check" size={14} />}</button>)}
-          {api.cloud && <button className="mute" onClick={() => { setMenu(null); useCollab.setState({ share: { local: b.id } }); }}><Icon name="cloud" size={14} /><span>Copy to cloud…</span></button>}
-          {b.group && <button className="mute" onClick={() => assign(b.id, "")}><Icon name="x" size={14} /><span>Remove from space</span></button>}
+          {api.cloud && <button className="mute" onClick={() => { setMenu(null); useCollab.setState({ share: { local: b.id } }); }}><Icon name="cloud" size={14} /><span>Sync this board…</span></button>}
+          {b.group && <button className="mute" onClick={() => assign(b.id, "")}><Icon name="x" size={14} /><span>Take out of the space</span></button>}
           <input
             placeholder="New space…"
             value={newGroup}
@@ -137,9 +137,10 @@ function Sidebar() {
       <div className="side-head">
         <span>Boards</span>
         <span className="side-btns">
-          <button className="sb-ic" onClick={addGuideBoard} title="Add the Getting started board (a hands-on guide)"><Icon name="help" size={15} /></button>
+          <button className="sb-ic" onClick={addGuideBoard} title="Add the Getting started board"><Icon name="help" size={15} /></button>
           <button className="sb-ic" onClick={addSampleBoard} title="Add the sample architecture board"><Icon name="sparkle" size={15} /></button>
-          <button className="sb-ic" onClick={() => newBoard()} title={api.cloud && !api.web ? "New board on this computer" : "New board"}><Icon name="plus" size={15} /></button>
+          {api.cloud?.me() && <button className="sb-ic" onClick={() => useCollab.setState({ pasting: true })} title="Open an invite link"><Icon name="link" size={15} /></button>}
+          <button className="sb-ic" onClick={() => newBoard()} title="New board"><Icon name="plus" size={15} /></button>
         </span>
       </div>
       {(allBoards.length > 7 || find) && (
@@ -150,23 +151,13 @@ function Sidebar() {
       )}
       <div className="side-list">
         <CloudSections row={row} hit={hit} finding={!!find.trim()} />
-        {api.cloud && !api.web && api.cloud.me() ? (here.length > 0 || !find) && (
-          <Section id="§here" kind="here" icon="laptop" title="This computer" count={boards.length} finding={!!find.trim()}>
-            {localList()}
-            {!boards.length && !find && <div className="side-none">Everything here is in the cloud too</div>}
-            {backups.length > 0 && (
-              <div className="grp">
-                <div className="grp-head" title="Boards you copied to the cloud: the copies that stayed here. Changes to them reach nobody." onClick={() => flip("§backups", true)}>
-                  <span className={`gch${(shut["§backups"] ?? true) && !find ? "" : " open"}`}><Icon name="chevR" size={13} /></span><span className="gn">Backups</span><span className="gc">{backups.length}</span>
-                </div>
-                {(!(shut["§backups"] ?? true) || !!find) && backups.map(row)}
-              </div>
-            )}
-          </Section>
+        {api.cloud && !api.web && api.cloud.me() ? boards.length > 0 && (
+          <Section id="§here" kind="here" icon="laptop" title="This computer" count={boards.length} finding={!!find.trim()}>{localList()}</Section>
         ) : localList()}
         <SignInRow />
         {find && !allBoards.some(hit) && <div className="side-none">No board is called that</div>}
       </div>
+      <GetApp />
     </aside>
   );
   function localList() {

@@ -45,6 +45,7 @@ jobs:
             release/*.AppImage
             release/*.deb
             release/*.dmg
+            release/latest*.yml
 
   release:
     needs: build

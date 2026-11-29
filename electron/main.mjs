@@ -711,5 +711,16 @@ function createWindow() {
   else win.loadFile(path.join(here, "..", "dist", "index.html"));
 }
 
-app.whenReady().then(createWindow);
+/** Newer versions download in the background and are there at the next start (where the system allows it unsigned: Windows installer, AppImage). */
+async function keepUpdated() {
+  if (!app.isPackaged || process.env.BN_DATA || !((process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_FILE) || process.env.APPIMAGE)) return;
+  try {
+    const { default: eu } = await import("electron-updater");
+    eu.autoUpdater.on("error", (e) => console.warn("update:", e.message));
+    const look = () => eu.autoUpdater.checkForUpdates().catch(() => {});
+    setTimeout(look, 20_000);
+    setInterval(look, 6 * 3600_000);
+  } catch (e) { console.warn("update:", e.message); }
+}
+app.whenReady().then(createWindow).then(keepUpdated);
 app.on("window-all-closed", () => app.quit());

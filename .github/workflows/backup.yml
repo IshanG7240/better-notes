@@ -25,8 +25,10 @@ jobs:
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.VITE_SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || vars.VITE_SUPABASE_ANON_KEY }}
+      SYNC_URL: ${{ vars.VITE_SYNC_URL }}
+      SITE_URL: ${{ vars.VITE_SITE_URL }}
     steps:
       - name: Skip when not set up
         id: check
@@ -67,7 +69,24 @@ jobs:
           retention-days: 14
           overwrite: false
 
+      # a failed run emails the repository's owner: that is the alert
+      - name: Can the backup be opened, and is there room left
+        if: steps.check.outputs.skip != '1'
+        run: |
+          set -o pipefail
+          gpg --batch --quiet --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" -d backup-*.sql.gz.gpg | gunzip | grep -c "^COPY public.boards"
+          mb=$(/usr/lib/postgresql/17/bin/psql "$SUPABASE_DB_URL" -Atc "select pg_database_size(current_database())/1048576")
+          echo "Database: $mb MB of 500"
+          [ "$mb" -lt 400 ] || { echo "::error::The database is nearly full ($mb of 500 MB)"; exit 1; }
+
       - name: Keep the free project awake
-        if: env.SUPABASE_URL != '' && env.SUPABASE_ANON_KEY != ''
+        if: always() && env.SUPABASE_URL != '' && env.SUPABASE_ANON_KEY != ''
         run: |
           curl -fsS -o /dev/null "$SUPABASE_URL/rest/v1/rpc/get_share" -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" -d '{"share_id":"0"}'
+
+      - name: Are the website and the sync server up
+        if: always() && env.SYNC_URL != '' && env.SITE_URL != ''
+        run: |
+          curl -fsS -o /dev/null --retry 3 --retry-all-errors "$SITE_URL"
+          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "$SYNC_URL")
+          echo "sync: $code"; [ "$code" != 000 ] && [ "$code" -lt 500 ]

@@ -110,7 +110,7 @@ export function makeCloud(sb: SupabaseClient, user: Pick<User, "id" | "email" | 
     async create(b, groupId) {
       const row = { id: b.id, name: b.name ?? "", data: b, updated_at: Math.round(b.updatedAt), group_id: groupId ?? null };
       const { error } = await sb.from("boards").insert(row);
-      if (error) throw new Error("Couldn't create the cloud board: " + readable(error));
+      if (error) throw new Error("Couldn't create the board: " + readable(error));
       const g = cache.groups.find((x) => x.id === groupId);
       cache.boards = [{ id: b.id, name: b.name, updatedAt: row.updated_at, group: g?.name, cloud: { role: "owner", groupId, mine: true, owner: cache.me.username, shared: (g?.people ?? 1) > 1 } }, ...cache.boards];
       keep();
