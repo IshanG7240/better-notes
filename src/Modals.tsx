@@ -73,7 +73,7 @@ export function Toasts() {
   return <div className={`toast glass${error ? " err" : ""}`} onClick={clearToast}>{error ?? note}</div>;
 }
 
-const COMMANDS: { id: AskAction | "space" | "organize" | "compact" | "frame" | "aigroup" | "help" | "guide" | "local"; label: string; hint: string; icon: string }[] = [
+const COMMANDS: { id: AskAction | "space" | "organize" | "compact" | "frame" | "aigroup" | "help" | "guide" | "local" | "dup"; label: string; hint: string; icon: string }[] = [
   { id: "dump", label: "Brain dump → board", hint: "paste messy text, get structure", icon: "🧠" },
   { id: "expand", label: "Expand selection", hint: "add children to selected cards", icon: "🌱" },
   { id: "rewrite", label: "Rewrite selection…", hint: "reword cards", icon: "✎" },
@@ -90,6 +90,7 @@ const COMMANDS: { id: AskAction | "space" | "organize" | "compact" | "frame" | "
   { id: "compact", label: "Pack (rearrange in reading order; selection, else board)", hint: "Ctrl+Shift+L", icon: "▤" },
   { id: "arrange", label: "Assistant: arrange into sections", hint: "assistant", icon: "▦" },
   { id: "doc", label: "Board → document", hint: "PRD, docs, outline, summary…", icon: "📄" },
+  { id: "dup", label: "Duplicate this board", hint: "", icon: "⧉" },
   ...(api.cloud && !api.web ? [{ id: "local" as const, label: "New board only on this computer", hint: "never synced", icon: "＋" }] : []),
   { id: "help", label: "Help: how everything works", hint: "? or F1", icon: "?" },
   { id: "guide", label: "Open the Getting started board", hint: "hands-on guide", icon: "🧭" },
@@ -113,6 +114,7 @@ export function Palette() {
     else if (c.id === "space") st.organizeLayout("space");
     else if (c.id === "help") return st.setModal("help");
     else if (c.id === "local") return void st.newBoard({ local: true });
+    else if (c.id === "dup") return void st.duplicateBoard(st.board.id);
     else if (c.id === "guide") return void st.addGuideBoard();
     else if (c.id === "organize") st.organizeLayout();
     else if (c.id === "compact") st.compactLayout();

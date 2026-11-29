@@ -60,8 +60,8 @@ function Resizer({ side, width, min, max, onChange }: { side: "left" | "right"; 
 
 function Sidebar() {
   // narrow selectors: a whole-store subscription re-rendered this on every hover / drag tick
-  const { boards: allBoards, newBoard, addSampleBoard, addGuideBoard, openBoard, deleteBoard, rename, setBoardGroup } = useStore(
-    useShallow((s) => ({ setBoardGroup: s.setBoardGroup, boards: s.boards, newBoard: s.newBoard, addSampleBoard: s.addSampleBoard, addGuideBoard: s.addGuideBoard, openBoard: s.openBoard, deleteBoard: s.deleteBoard, rename: s.rename })),
+  const { boards: allBoards, newBoard, addSampleBoard, addGuideBoard, openBoard, deleteBoard, duplicateBoard, rename, setBoardGroup } = useStore(
+    useShallow((s) => ({ setBoardGroup: s.setBoardGroup, boards: s.boards, newBoard: s.newBoard, addSampleBoard: s.addSampleBoard, addGuideBoard: s.addGuideBoard, openBoard: s.openBoard, deleteBoard: s.deleteBoard, duplicateBoard: s.duplicateBoard, rename: s.rename })),
   );
   const board = useStore(useShallow((s) => ({ id: s.board.id, name: s.board.name })));
   const [find, setFind] = useState("");
@@ -102,7 +102,7 @@ function Sidebar() {
       {b.cloud && !b.cloud.mine && b.cloud.owner && <span className="bn-own" title={`Owner: @${b.cloud.owner}`}>@{b.cloud.owner}</span>}
       {b.cloud?.shared && b.cloud.mine && <span className="bn-sh" title="Others can open this board"><Icon name="people" size={14} /></span>}
       <span className="bn-ago" title={`Last changed ${new Date(b.updatedAt).toLocaleString()}`}>{ago(b.updatedAt)}</span>
-      {!b.cloud && <span className={`cb-row${menu === b.id || armed === b.id ? " on" : ""}`}><button className="grp-btn row-ic" title="Move to a space" onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenuPos({ x: r.right, y: r.bottom + 4 }); setMenu(menu === b.id ? null : b.id); }}><Icon name="folder" size={14} /></button>
+      {!b.cloud && <span className={`cb-row${menu === b.id || armed === b.id ? " on" : ""}`}><button className="row-ic" title="Duplicate" onClick={(e) => { e.stopPropagation(); void duplicateBoard(b.id); }} onDoubleClick={(e) => e.stopPropagation()}><Icon name="copy" size={14} /></button><button className="grp-btn row-ic" title="Move to a space" onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenuPos({ x: r.right, y: r.bottom + 4 }); setMenu(menu === b.id ? null : b.id); }}><Icon name="folder" size={14} /></button>
       <button
         className={`row-ic${armed === b.id ? " armed" : ""}`}
         title={armed === b.id ? "Click again to delete" : "Delete"}

@@ -333,6 +333,16 @@ export const cancelOpening = () => { opening++; };
 
 export const presence = (p: Partial<PeerView>) => { (live as Session | null)?.setPresence(p); };
 
+/** An online board as it is now (open or not); null when there is nothing to read here. */
+export async function readBoard(id: string): Promise<Board | null> {
+  if (live?.id === id) { live.flush(); return docToBoard((live as Session).doc, id); }
+  const s = new Session(id);
+  try {
+    await s.startFresh(6000);
+    return isSeeded(s.doc) ? docToBoard(s.doc, id) : null;
+  } finally { s.close(); }
+}
+
 /** how many boards have edits only this device has */
 export const unsynced = () => pendingIds().length;
 

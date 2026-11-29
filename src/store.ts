@@ -211,6 +211,7 @@ interface State {
   addGuideBoard(): Promise<void>;
   openBoard(id: string): Promise<void>;
   deleteBoard(id: string): Promise<void>;
+  duplicateBoard(id: string): Promise<void>;
   setBoardGroup(id: string, name: string): Promise<void>;
   rename(name: string): void;
 
@@ -383,6 +384,7 @@ const noteStrayed = (id: string, yes: boolean) => { const { [id]: was, ...rest }
 const keepHere = (id: string) => setJson("bn.keep", { ...getJson("bn.keep"), [id]: "1" });
 const tries = new Map<string, number>(); // (a board that can't be synced isn't tried for ever)
 let settling = false;
+let duplicating = false;
 
 /** An AI turn belongs to the board it started on: stop it (and its spending) before leaving that board. */
 async function stopAskForSwitch(get: () => State) {
@@ -755,6 +757,35 @@ export const useStore = create<State>()((set, get) => ({
     for (const b of boards) if (b.id !== id && (await show(b.id))) return;
     const b: Board = { id: newId(), name: "Untitled", nodes: [], edges: [], updatedAt: Date.now() };
     await addAndShow(b);
+  },
+  async duplicateBoard(id) {
+    if (duplicating) return;
+    duplicating = true;
+    try {
+      await stopAskForSwitch(get);
+      await get().saveNow();
+      const meta = get().boards.find((b) => b.id === id);
+      const online = !!api.cloud?.has(id);
+      const src = online ? ((await (await import("./live/session")).readBoard(id)) ?? (await api.boards.load(id))) : await api.boards.load(id);
+      if (!src) throw new Error("it couldn't be read");
+      const base = src.name || "Untitled", names = new Set(get().boards.map((b) => b.name));
+      let name = `${base} copy`;
+      for (let n = 2; names.has(name); n++) name = `${base} copy ${n}`;
+      // open suggestions stay behind
+      const clean = <T extends { data?: object }>(x: T): T => { const { proposal: _p, del: _d, ...data } = (x.data ?? {}) as Record<string, unknown>; return { ...x, selected: false, data }; };
+      const c = onlineCopy(src);
+      const copy: Board = { ...c, name, nodes: c.nodes.map(clean), edges: c.edges.map(clean), look: src.look ?? c.look };
+      const stays = !online && (!api.cloud?.me() || !!getJson("bn.keep")[id]);
+      if (stays) {
+        delete copy.look; // (only online boards carry one)
+        if (meta?.group) await api.boards.setGroup(copy.id, meta.group);
+        await addAndShow(copy, {}, api.cloud?.me() ? { local: true } : undefined);
+      } else {
+        // beside the original, unless others would see it there
+        const g = api.cloud!.groups().find((x) => x.id === meta?.cloud?.groupId && x.people === 1);
+        await addAndShow(copy, {}, { cloud: true, groupId: g?.id });
+      }
+    } catch (e) { set({ error: "Couldn't duplicate this board: " + (e as Error).message }); } finally { duplicating = false; }
   },
   async deleteBoard(id) {
     if (id === get().board.id) await stopAskForSwitch(get);

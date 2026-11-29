@@ -115,6 +115,7 @@ export function CloudRowButtons({ b }: { b: BoardMeta }) {
   return (
     <span className={`cb-row${armed || menu ? " on" : ""}`}>
       <button className="row-ic" title="Share" onClick={(e) => { e.stopPropagation(); useCollab.setState({ share: { board: b.id } }); }}><Icon name="people" size={14} /></button>
+      <button className="row-ic" title="Duplicate" onClick={(e) => { e.stopPropagation(); void useStore.getState().duplicateBoard(b.id); }} onDoubleClick={(e) => e.stopPropagation()}><Icon name="copy" size={14} /></button>
       {c.mine && <button className={`grp-btn row-ic${menu ? " on" : ""}`} title="Move to a space" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setTo(null); setMenu(menu ? null : { x: r.right, y: r.bottom + 4 }); }}><Icon name="folder" size={14} /></button>}
       {(c.mine || direct) && (
         <button className={`row-ic${armed ? " armed" : ""}`} title={armed ? "Click again" : c.mine ? "Delete for everyone" : "Leave this board"} onClick={arm(() => void (c.mine ? useStore.getState().deleteBoard(b.id) : leave()))}>

@@ -1,3 +1,7 @@
+## What's new in 0.2.2
+
+- **Duplicate a board:** point at it in the list and click the copy icon (or Ctrl+K → Duplicate this board).
+
 ## What's new in 0.2.1
 
 - **Tidier account settings:** what you rarely need is under **More**.
