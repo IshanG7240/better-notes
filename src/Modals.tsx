@@ -223,9 +223,9 @@ export function SettingsModal() {
                   <div className="top"><span className="nm">Anthropic API key</span>{settings.hasKey && <span className="ok">● saved</span>}</div>
                   <input type="password" value={key} placeholder={settings.hasKey ? "Leave blank to keep the current key" : "sk-ant-…"} onChange={(e) => setKey(e.target.value)} />
                   {api.web ? (
-                    <p className="hint">Stays in this browser. Get one at console.anthropic.com.</p>
+                    <p className="hint">{!settings.hasKey && "Only needed for the assistant. "}Stays in this browser. Get one at console.anthropic.com.</p>
                   ) : (
-                    <p className="hint">Stays on this computer.</p>
+                    <p className="hint">{!settings.hasKey && "Only needed for the assistant. "}Stays on this computer.</p>
                   )}
                 </div>
                 <div className="set-row">
@@ -300,7 +300,6 @@ export function SettingsModal() {
             {tab === "account" && <AccountTab />}
           </div>
           <div className="set-foot">
-            {!settings.hasKey && <span className="set-skip">No key? Everything except the assistant works without one.</span>}
             <button onClick={() => setModal(null)}>{settings.hasKey ? "Close" : "Skip for now"}</button>
             <button className="primary" onClick={() => saveSettings({ apiKey: key, model, effort, budget: Number(budget) || 0 })}>Save</button>
           </div>

@@ -621,7 +621,7 @@ export const useStore = create<State>()((set, get) => ({
     // the last board may be online and out of reach: then the next one that opens
     if (!(await show(open, extra))) for (const b of boards) if (b.id !== open && !api.cloud?.has(b.id) && (await show(b.id))) break;
     if (seeded) later(() => get().organizeLayout("space", true, []), 1200); // sample positions predate the wider default cards
-    if (!settings.hasKey && !api.web) set({ modal: "settings" }); // the web version has no AI yet: nothing to set up
+    if (!settings.hasKey && !api.web && !pref("keyAsked", false)) { setPref("keyAsked", true); set({ modal: "settings" }); } // asked once; later it is in Settings
   },
 
   setModal: (modal) => set({ modal }),
