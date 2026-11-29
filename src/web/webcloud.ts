@@ -53,15 +53,24 @@ export async function connectCloud(cfg: CloudConfig, root: HTMLElement): Promise
   let profTimer: ReturnType<typeof setTimeout> | undefined;
   let profWaiting = false;
   let profWriting = 0;
+  const dirty = { prefs: new Set<string>(), settings: new Set<string>(), usage: false };
   const saveProfile = () => {
     clearTimeout(profTimer);
     profWaiting = true;
     profTimer = setTimeout(async () => {
       profWaiting = false;
       profWriting++;
-      const { error } = await sb.from("profiles").upsert({ user_id: uid, ...profile });
+      const pre = Object.fromEntries([...dirty.prefs].map((k) => [k, profile.prefs[k]]));
+      const set = Object.fromEntries([...dirty.settings].map((k) => [k, profile.settings[k as "model"]]));
+      const usage = dirty.usage;
+      dirty.prefs.clear(); dirty.settings.clear(); dirty.usage = false;
+      const was = await sb.from("profiles").select("prefs,settings").maybeSingle();
+      const error = was.error ?? (await sb.from("profiles").upsert({ user_id: uid, prefs: { ...was.data?.prefs, ...pre }, settings: { ...was.data?.settings, ...set }, ...(usage ? { usage: profile.usage } : {}) })).error;
       profWriting--;
-      if (error) { if (transient(error)) saveProfile(); else report("Couldn't save your settings: " + error.message); }
+      if (error) {
+        Object.keys(pre).forEach((k) => dirty.prefs.add(k)); Object.keys(set).forEach((k) => dirty.settings.add(k)); dirty.usage ||= usage;
+        if (transient(error)) saveProfile(); else report("Couldn't save your settings: " + error.message);
+      }
     }, 800);
   };
 
@@ -80,7 +89,7 @@ export async function connectCloud(cfg: CloudConfig, root: HTMLElement): Promise
 
   return {
     prefs: profile.prefs,
-    setPref(k, v) { profile.prefs[k] = v; saveProfile(); },
+    setPref(k, v) { profile.prefs[k] = v; dirty.prefs.add(k); saveProfile(); },
     cloud: kit.cloud,
     boards: {
       list: kit.list,
@@ -95,11 +104,11 @@ export async function connectCloud(cfg: CloudConfig, root: HTMLElement): Promise
     },
     settings: {
       get: () => profile.settings,
-      set(p) { Object.assign(profile.settings, p); saveProfile(); },
+      set(p) { Object.assign(profile.settings, p); Object.keys(p).forEach((k) => dirty.settings.add(k)); saveProfile(); },
     },
     usage: {
       get: () => profile.usage,
-      set(d) { profile.usage = d; saveProfile(); },
+      set(d) { profile.usage = d; dirty.usage = true; saveProfile(); },
     },
     share: async (_name, html, boardId) => (boardId ? kit.share(html, boardId) : { ok: false, error: "Nothing to share." }),
     account: {

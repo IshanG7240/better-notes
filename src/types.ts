@@ -172,6 +172,8 @@ export interface Cloud {
   setUsername(name: string, display: string): Promise<string | null>;
   /** boards others would lose if this account were deleted */
   sharedBoards(): Promise<{ id: string; name: string }[]>;
+  /** the account's settings (never the API key); save changes only what it is given */
+  settings: { load(): Promise<{ prefs: Record<string, unknown>; settings: Record<string, unknown> }>; save(prefs: Record<string, unknown>, settings: Record<string, unknown>): Promise<void> };
   live: { url: string; token(fresh?: boolean): Promise<string | null> };
 }
 

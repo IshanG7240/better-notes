@@ -7,7 +7,7 @@ import { overlayLogin } from "./Login";
 
 /**
  * The desktop app with online boards: files on this computer as always, plus the account's boards when signed in.
- * Settings, preferences, chats and AI keys stay on this computer. Starting up never waits for the network.
+ * Chats and AI keys stay on this computer; settings follow the account (collab/settings.ts). Starting up never waits for the network.
  */
 export async function desktopApi(base: Api, cfg: CloudConfig): Promise<Api> {
   const auth = base.auth!;
@@ -29,7 +29,7 @@ export async function desktopApi(base: Api, cfg: CloudConfig): Promise<Api> {
       me: () => null, signIn, signOut: async () => {}, has: () => false, meta: () => undefined, groups: () => [], offline: () => false, refresh: async () => {},
       create: none, remove: none, move: none, newGroup: none, renameGroup: none, deleteGroup: none, people: none, waiting: none, invite: none,
       invites: async () => [], answer: none, cancelInvite: none, link: async () => undefined, setLink: none, peekLink: none, joinLink: none, setRole: none, removePerson: none, handOver: none, usernameFree: none, setUsername: none,
-      sharedBoards: async () => [], live: { url: cfg.sync, token: async () => null },
+      sharedBoards: async () => [], settings: { load: none, save: none }, live: { url: cfg.sync, token: async () => null },
     };
     return { ...base, cloud };
   }

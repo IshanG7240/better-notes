@@ -62,6 +62,28 @@ function pref<T>(key: string, def: T): T {
 function setPref(key: string, v: unknown) {
   filePrefs[key] = v;
   try { api.prefs.set(key, v); } catch { /* ignore */ }
+  prefSeen.forEach((f) => f());
+}
+const prefSeen = new Set<() => void>();
+/** told when a preference or setting was changed here */
+export const onPref = (f: () => void) => { prefSeen.add(f); return () => { prefSeen.delete(f); }; };
+export const readPref = (key: string) => pref<unknown>(key, undefined);
+/** A preference from another device: shown at once, except the look of an open synced board (that belongs to the board). */
+export function takePref(key: string, v: unknown) {
+  setPref(key, v);
+  const st = useStore.getState();
+  const root = document.documentElement;
+  if (key === "cardDefault" || key === "fontFamily" || key === "fontScale") {
+    if (isLive()) return;
+    if (key === "cardDefault") setCardDefault(v as number);
+    else if (key === "fontFamily") root.dataset.font = v as string;
+    else root.style.setProperty("--fs", String(v));
+    useStore.setState({ [key]: v } as Partial<State>);
+  } else if (key === "theme") st.setTheme(v as Theme);
+  else if (key === "flowLines") st.setFlowLines(v as boolean);
+  else if (key === "lineOpacity") st.setLineOpacity(v as number);
+  else if (key === "dimOpacity") st.setDimOpacity(v as number);
+  else if (key in st) useStore.setState({ [key]: v } as Partial<State>);
 }
 
 /** this person's own card width, text size and font (an online board has its own) */
@@ -1538,6 +1560,7 @@ export const useStore = create<State>()((set, get) => ({
   async saveSettings(p) {
     await api.settings.set(p);
     set({ settings: await api.settings.get(), usage: await api.usage.get(), modal: null });
+    prefSeen.forEach((f) => f());
   },
 }));
 

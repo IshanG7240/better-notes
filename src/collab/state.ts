@@ -3,6 +3,7 @@ import { api } from "../api";
 import { useStore } from "../store";
 import type { Invite, Target } from "../types";
 import { keepJoin, takeJoin } from "./joinlink";
+import { watchSettings } from "./settings";
 
 /** Interface state for working together: the share dialog, invites, choosing a username. */
 export const useCollab = create<{
@@ -54,5 +55,6 @@ export function startWatching(): () => void {
   window.addEventListener("focus", look);
   window.addEventListener("online", pending);
   const first = setTimeout(() => { void refreshAll().then(askName); pending(); }, 1000);
-  return () => { clearInterval(t); clearInterval(k); clearTimeout(k1); clearTimeout(first); window.removeEventListener("focus", look); window.removeEventListener("online", pending); window.removeEventListener("hashchange", link); };
+  const unwatch = watchSettings();
+  return () => { unwatch(); clearInterval(t); clearInterval(k); clearTimeout(k1); clearTimeout(first); window.removeEventListener("focus", look); window.removeEventListener("online", pending); window.removeEventListener("hashchange", link); };
 }

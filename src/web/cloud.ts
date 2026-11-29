@@ -171,6 +171,18 @@ export function makeCloud(sb: SupabaseClient, user: Pick<User, "id" | "email" | 
       return null;
     },
     sharedBoards: () => rpc("my_shared_boards"),
+    settings: {
+      async load() {
+        const { data, error } = await sb.from("profiles").select("prefs,settings").maybeSingle();
+        if (error) throw new Error(readable(error));
+        return { prefs: data?.prefs ?? {}, settings: data?.settings ?? {} };
+      },
+      async save(prefs, settings) {
+        const was = await cloud.settings.load();
+        const { error } = await sb.from("profiles").upsert({ user_id: uid, prefs: { ...was.prefs, ...prefs }, settings: { ...was.settings, ...settings } });
+        if (error) throw new Error(readable(error));
+      },
+    },
     live: { url: cfg.sync, token },
   };
 
