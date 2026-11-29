@@ -308,6 +308,7 @@ export class BoardRoom extends DurableObject<Env> {
   // ---------- people changed, board deleted (called by the app through the Worker) ----------
   async refresh(board: string, token: string, uid: string, has: boolean) {
     if (!this.sockets().length) return;
+    this.store(); // what they did until now counts, and they are told so
     if (!has) { for (const w of this.sockets()) if (this.att(w).uid === uid) w.close(CLOSE.denied, "no access"); return; }
     const people = await rpc<{ user_id: string; role: Role }[]>(this.env, token, "board_people", { p_board: board });
     const roles = new Map(people.map((p) => [p.user_id, p.role]));

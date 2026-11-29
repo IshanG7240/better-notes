@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import { useDismiss } from "../useDismiss";
 import { useShallow } from "zustand/react/shallow";
 import { ViewportPortal, useReactFlow, useStore as useFlow } from "@xyflow/react";
 import { api } from "../api";
@@ -40,7 +42,10 @@ export function LiveBar() {
 /** Top bar: invites waiting for an answer. */
 export function InviteBell() {
   const { invites, inbox } = useCollab(useShallow((s) => ({ invites: s.invites, inbox: s.inbox })));
+  const btn = useRef<HTMLButtonElement>(null);
+  useDismiss(inbox, (t) => !!(t instanceof Element ? t : t.parentElement)?.closest(".bell-pop, .bell"), () => useCollab.setState({ inbox: false }));
   if (!signedIn() || (!invites.length && !inbox)) return null;
+  const r = btn.current?.getBoundingClientRect();
   const answer = async (id: string, accept: boolean) => {
     try {
       const board = await api.cloud!.answer(id, accept);
@@ -51,11 +56,10 @@ export function InviteBell() {
   };
   return (
     <div className="bell">
-      <button className="ghostbtn iconbtn" title="Invites" onClick={() => useCollab.setState({ inbox: !inbox })}><Icon name="inbox" size={20} /><span className="badge">{invites.length}</span></button>
+      <button ref={btn} className="ghostbtn iconbtn" title="Invites" onClick={() => useCollab.setState({ inbox: !inbox })}><Icon name="inbox" size={20} /><span className="badge">{invites.length}</span></button>
       {inbox && (
-        <>
-          <div className="usage-backdrop" onClick={() => useCollab.setState({ inbox: false })} />
-          <div className="bell-pop glass">
+        createPortal(
+          <div className="bell-pop glass" style={{ left: Math.max(8, Math.min((r?.right ?? 400) - 340, window.innerWidth - 348)), top: (r?.bottom ?? 50) + 8 }}>
             <div className="grp-title">Invites</div>
             {invites.map((i) => (
               <div key={i.id} className="inv">
@@ -64,8 +68,9 @@ export function InviteBell() {
               </div>
             ))}
             {!invites.length && <p className="cb-sub">Nothing waiting.</p>}
-          </div>
-        </>
+          </div>,
+          document.body,
+        )
       )}
     </div>
   );

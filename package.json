@@ -10,7 +10,8 @@
     "web": "vite",
     "build": "tsc --noEmit && vite build",
     "start": "vite build && electron . --no-sandbox",
-    "dist": "vite build && electron-builder"
+    "dist": "vite build && electron-builder",
+    "test": "vitest run"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",

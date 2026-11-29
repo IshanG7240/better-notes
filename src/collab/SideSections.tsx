@@ -91,7 +91,7 @@ export function CloudRowButtons({ b }: { b: BoardMeta }) {
     leaving.delete(b.id);
   };
   return (
-    <>
+    <span className={`cb-row${armed || menu ? " on" : ""}`}>
       <button className="row-ic" title="Share" onClick={(e) => { e.stopPropagation(); useCollab.setState({ share: { board: b.id } }); }}><Icon name="people" size={14} /></button>
       {c.mine && <button className={`grp-btn row-ic${menu ? " on" : ""}`} title="Move to a group" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setTo(null); setMenu(menu ? null : { x: r.right, y: r.bottom + 4 }); }}><Icon name="folder" size={14} /></button>}
       {(c.mine || direct) && (
@@ -116,6 +116,6 @@ export function CloudRowButtons({ b }: { b: BoardMeta }) {
         </div>,
         document.body,
       )}
-    </>
+    </span>
   );
 }

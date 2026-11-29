@@ -239,6 +239,7 @@ class Session implements LiveBoard {
     await forget(this.id);
     let more = "";
     if (copy) more = await keepCopy(copy);
+    await Promise.race([api.cloud?.refresh(), new Promise((r) => setTimeout(r, 2500))]);
     if (leaving.has(this.id)) return; // (whoever asked for it opens the next board)
     if (wasActive) {
       useStore.setState({ error: (NOTES[why] ?? "") + more });
