@@ -131,10 +131,10 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ctx button:hover { background: var(--hover); }
 
 /* frames */
-.frame { width: 100%; height: 100%; pointer-events: none; border: 2px solid color-mix(in srgb, var(--fc) 55%, transparent); background: color-mix(in srgb, var(--fc) 8%, transparent); border-radius: 18px; }
+.frame { width: 100%; height: 100%; border: 2px solid color-mix(in srgb, var(--fc) 55%, transparent); background: color-mix(in srgb, var(--fc) 8%, transparent); border-radius: 18px; }
 .frame-head { pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: grab; }
 .frame-dot { flex: none; width: 16px; height: 16px; padding: 0; border-radius: 50%; background: var(--fc); border: none; }
-.frame-title { background: transparent; border: none; font-weight: 700; font-size: calc(17px * var(--fs, 1) * var(--cfs, 1)); color: var(--fc); padding: 2px 4px; width: auto; flex: 1; pointer-events: auto; }
+.frame-title { min-width: 0; font-family: inherit; display: block; resize: none; overflow: hidden; background: transparent; border: none; font-weight: 700; font-size: calc(17px * var(--fs, 1) * var(--cfs, 1)); color: var(--fc); padding: 2px 4px; width: auto; flex: 1; pointer-events: auto; }
 .frame-title:focus { background: rgba(128,128,128,.14); }
 .frame-title::placeholder { color: color-mix(in srgb, var(--fc) 50%, transparent); }
 .react-flow__resize-control { pointer-events: auto; }
@@ -168,11 +168,14 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .kp-dot { margin: 4px 0 0; } .kp-dot .kind { width: 14px; height: 14px; padding: 0; border-radius: 50%; background: var(--c); border: none; }
 .title-view, .title-edit { font-weight: 650; font-size: calc(17px * var(--fs, 1) * var(--cfs, 1)); padding: 2px 0; border-radius: 4px; width: 100%; min-height: 22px; font-family: inherit; }
 .title-view { cursor: grab; word-break: break-word; } .title-view.empty { color: var(--muted); font-weight: 500; font-style: italic; opacity: .75; background: color-mix(in srgb, var(--muted) 10%, transparent); padding: 2px 6px; }
-.title-edit { background: rgba(128,128,128,.14); border: none; padding: 2px 4px; }
+.title-edit { background: rgba(128,128,128,.14); border: none; padding: 2px 4px; display: block; resize: none; overflow: hidden; word-break: break-word; color: inherit; line-height: normal; }
 .title.big .title-view, .title.big { font-size: calc(19px * var(--fs, 1) * var(--cfs, 1)); }
 .notes-view { margin-top: 3px; cursor: text; min-height: 18px; }
 .notes-edit.new { min-height: 120px; }
 .notes-view .empty { min-height: 120px; box-sizing: border-box; padding: 6px 8px; border: 1px dashed color-mix(in srgb, var(--muted) 35%, transparent); border-radius: 8px; opacity: .75; color: var(--muted); font-style: italic; font-size: calc(12.5px * var(--fs, 1) * var(--cfs, 1)); }
+/* a title-only card is just its title: the empty description box shows only while the card is selected */
+.card .notes-view.none { display: none; }
+.card.selected .notes-view.none { display: block; }
 .notes-edit { margin-top: 4px; font-size: calc(15px * var(--fs, 1) * var(--cfs, 1)); line-height: 1.5; resize: none; padding: 6px 8px; overflow: hidden; font-family: inherit; min-height: 52px; position: relative; white-space: pre-wrap; word-break: break-word; cursor: text; color: var(--text); background: var(--panel2); border: 1px solid var(--accent); border-radius: 8px; outline: none; }
 /* while writing, paragraphs get the same breathing room as on the rendered card */
 .notes-edit > div + div { margin-top: .5em; }
@@ -196,7 +199,13 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .g-row.h i { height: .75em; margin: .375em 0; background: color-mix(in srgb, var(--text) 24%, transparent); }
 .react-flow__handle { z-index: 6; width: 12px; height: 12px; background: var(--c, var(--accent)); border: 2px solid var(--bg); opacity: 0; transition: opacity .15s; }
 .card:hover .react-flow__handle, .card.selected .react-flow__handle { opacity: 1; }
-.react-flow__handle::after { content: ""; position: absolute; inset: -14px; border-radius: 50%; }
+/* generous grab area round each dot, reaching further outwards than inwards (so it doesn't cover the text);
+   it grows when zoomed out (up to 2x) so it stays easy to hit on screen */
+.react-flow__handle::after { --g: calc(-24px * min(var(--zi, 1), 2)); content: ""; position: absolute; inset: var(--g); border-radius: 50%; }
+.react-flow__handle-left::after { right: calc(var(--g) / 2); }
+.react-flow__handle-right::after { left: calc(var(--g) / 2); }
+.react-flow__handle-top::after { bottom: calc(var(--g) / 2); }
+.react-flow__handle-bottom::after { top: calc(var(--g) / 2); }
 .react-flow__handle:hover { filter: brightness(1.15); box-shadow: 0 0 0 5px color-mix(in srgb, var(--c, var(--accent)) 30%, transparent); }
 
 /* ============ dock (always-visible commands) ============ */
@@ -272,11 +281,13 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .react-flow, .react-flow__background, .react-flow__renderer { --xy-background-color: transparent; --xy-background-color-default: transparent; background: transparent !important; }
 
 /* rewrite */
-.card-tools { position: absolute; top: 5px; right: 7px; display: flex; gap: 3px; opacity: 0; transition: opacity .12s; }
-.card:hover .card-tools, .card.selected .card-tools { opacity: 1; }
-.card-tools button { font: 11px var(--ui-font); padding: 1px 7px; border-radius: 999px; background: var(--panel); }
+/* sits above the card, so it never covers a title (a title-only card is nothing else); the padding bridges the gap for the mouse */
+.card-tools { position: absolute; bottom: 100%; right: 0; padding-bottom: 12px; display: flex; gap: 3px; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.card:hover .card-tools, .card.selected .card-tools { opacity: 1; pointer-events: auto; }
+.react-flow__node-card:hover, .react-flow__node-card.selected { z-index: 5 !important; }
+.card-tools button { position: relative; z-index: 7; /* above the top dot's grab area */ font: 14px var(--ui-font); min-height: 28px; padding: 2px 10px; border-radius: 999px; background: var(--panel); }
 .card-tools button.set { color: var(--accent); }
-.frame-fs { margin-left: auto; display: flex; gap: 3px; } .frame-fs button { font-size: 11px; padding: 0 7px; border-radius: 999px; background: var(--panel); }
+.frame-fs { position: absolute; bottom: 100%; right: 0; padding-bottom: 10px; display: flex; gap: 4px; } .frame-fs button { position: relative; z-index: 7; } .frame-fs button { font-size: 15px; min-height: 30px; padding: 2px 11px; border-radius: 999px; background: var(--panel); }
 .chips button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .proposal { border-radius: 8px; margin: 2px -4px -2px; padding: 6px 8px 8px; background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px dashed var(--accent); }
 .p-bar { display: flex; align-items: center; gap: 6px; font: 11px var(--ui-font); color: var(--accent); margin-bottom: 4px; }
@@ -301,9 +312,12 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .frame-chev { flex: none; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 8px; background: color-mix(in srgb, var(--fc) 16%, transparent); color: var(--fc); padding: 0; font-size: 18px; line-height: 1; cursor: pointer; }
 .frame-chev:hover { background: color-mix(in srgb, var(--fc) 32%, transparent); }
 .frame-count { margin-left: auto; font-size: 12px; color: var(--muted); padding-right: 4px; }
-.frame.collapsed { border-style: solid; background: color-mix(in srgb, var(--fc) 16%, var(--panel)); box-shadow: 0 1px 6px rgba(0,0,0,.12), 4px 4px 0 -1px color-mix(in srgb, var(--fc) 25%, transparent); }
-.frame.collapsed .frame-head { pointer-events: auto; height: 100%; padding-top: 0; padding-bottom: 0; }
-.frame-hdl { opacity: 0 !important; pointer-events: none !important; }
+.frame.collapsed { height: auto; min-height: 100%; border-style: solid; background: color-mix(in srgb, var(--fc) 16%, var(--panel)); box-shadow: 0 1px 6px rgba(0,0,0,.12), 4px 4px 0 -1px color-mix(in srgb, var(--fc) 25%, transparent); }
+.frame.collapsed .frame-head { pointer-events: auto; min-height: 70px; padding-top: 4px; padding-bottom: 4px; }
+/* a frame's connection points (middle of each side): shown on hover and when selected, like a card's */
+.react-flow__handle.frame-hdl { --c: var(--fc); }
+.react-flow__node-frame:hover .frame-hdl, .react-flow__node-frame.selected .frame-hdl { opacity: 1; }
+.linking .react-flow__node-frame:hover .frame { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
 
 .iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 34px; padding: 0; }
 /* toolbar (sits under the top bar, never over the canvas) */
@@ -520,7 +534,8 @@ button.quiet:hover:not(:disabled) { background: var(--hover); color: var(--text)
 
 /* zoomed out: titles keep a readable on-screen size, with hierarchy  frame > nested frame > card */
 .fd0 { --ft: 24; --fcap: 54px; } .fd1 { --ft: 18; --fcap: 44px; } .fd2 { --ft: 14; --fcap: 36px; }
-.frame-title { font-size: max(calc(17px * var(--fs, 1) * var(--cfs, 1)), min(var(--fcap, 54px), calc(var(--zi, 1) * var(--ft, 24) * 1px))); }
+/* the zoomed-out enlargement stops where it would wrap the title or outgrow the room above the contents */
+.frame-title { font-size: max(calc(17px * var(--fs, 1) * var(--cfs, 1)), min(var(--fcap, 54px), 44px, calc(var(--zi, 1) * var(--ft, 24) * 1px), calc((var(--fw, 600) - 110) * 1px / (var(--len, 11) * .62)))); }
 .title.big .title-view, .title.big { font-size: max(calc(19px * var(--fs, 1) * var(--cfs, 1)), min(38px, calc(var(--zi, 1) * 11px))); line-height: 1.2; }
 body.panning, body.panning * { cursor: grabbing !important; user-select: none; }
 .fd0 { --fcap: 46px; } .fd1 { --fcap: 38px; } .fd2 { --fcap: 32px; }
@@ -599,7 +614,7 @@ body.panning, body.panning * { cursor: grabbing !important; user-select: none; }
 .card-tools button, .ask-x, .chat-head > button, .chat-bar button.quiet, .searchbar button, .ol-row button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
 .ask-x, .chat-head > button, .searchbar > button:last-child { width: 28px; height: 28px; padding: 0; border-radius: 8px; background: transparent; border-color: transparent; color: var(--muted); box-shadow: none; }
 .ask-x:hover, .chat-head > button:hover, .searchbar > button:last-child:hover { color: var(--text); background-color: var(--hover) !important; }
-.card-tools button { padding: 2px 8px; }
+.card-tools button { padding: 2px 10px; }
 
 /* kind label: only question / risk / task show it; idea and note reveal it on hover (still clickable) */
 /* idea and note are the everyday types: their chip sits on the top edge and shows on hover / selection */
@@ -665,7 +680,7 @@ body.panning, body.panning * { cursor: grabbing !important; user-select: none; }
 .empty-hint .eh-title { font-size: 20px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
 .empty-hint .eh-help { pointer-events: auto; margin-top: 6px; border: 1px solid var(--line); background: var(--panel); padding: 7px 14px; border-radius: 10px; color: var(--text); }
 
-.frame-label { cursor: grab; user-select: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.frame-label { cursor: grab; user-select: none; overflow-wrap: anywhere; min-width: 0; }
 .frame-label.empty { color: color-mix(in srgb, var(--fc) 50%, transparent); }
 .react-flow__node-frame.selected .frame { border-color: var(--fc); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fc) 35%, transparent); }
 

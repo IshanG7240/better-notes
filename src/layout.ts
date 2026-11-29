@@ -1,4 +1,4 @@
-import { fullH } from "./heights";
+import { fullH, headH } from "./heights";
 import dagre from "@dagrejs/dagre";
 import { isCard, isFrame, type AppNode, type CardNodeT, type FrameNodeT, type NoteEdge } from "./types";
 
@@ -11,7 +11,7 @@ export const guessHeight = (n: { width?: number | null; data: CardNodeT["data"] 
   const perLine = Math.max(24, Math.floor((cardW(n) - 44) / 7.4));
   const lines = n.data.bullets.split("\n").filter((l) => l.trim()).reduce((t, l) => t + Math.max(1, Math.ceil(l.trim().length / perLine)), 0);
   const titleLines = Math.max(1, Math.ceil((n.data.title.length || 1) / Math.max(20, perLine - 8)));
-  return 44 + titleLines * 24 + (n.data.kind === "idea" || n.data.kind === "note" ? 0 : 24) + Math.max(1, lines) * 28;
+  return 44 + titleLines * 24 + (n.data.kind === "idea" || n.data.kind === "note" ? 0 : 24) + lines * 28;
 };
 export const estHeight = (n: CardNodeT) => n.measured?.height ?? guessHeight(n);
 
@@ -96,6 +96,8 @@ export const screenAspect = () => {
 
 export const COLLAPSED = { w: 260, h: 74 };
 export const FRAME_PAD = { x: 44, top: 70, bottom: 44 };
+/** room kept above a frame's contents: more when its title wraps */
+export const padTop = (id: string) => Math.max(FRAME_PAD.top, (headH.get(id) ?? 0) + 6);
 
 export function frameSize(f: FrameNodeT) {
   return { w: f.width ?? f.measured?.width ?? 420, h: f.height ?? f.measured?.height ?? 300 };
@@ -161,6 +163,29 @@ export function frameChain(id: string, pm: Map<string, string>, byId: Map<string
 }
 
 type Rect = { id: string; x: number; y: number; w: number; h: number };
+export type FrameBox = { x: number; y: number; width: number; height: number };
+
+/**
+ * Which frame holds which goes by size and position, so an inner frame that grows past the ones around it would end
+ * up "holding" them. This grows those outer frames along with it. `pm` is who held whom before; `changed` the new
+ * boxes. Returns the outer frames that must resize.
+ */
+export function growAncestors(nodes: AppNode[], pm: Map<string, string>, changed: Map<string, FrameBox>): Map<string, FrameBox> {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const now = (id: string): FrameBox => { const c = changed.get(id); if (c) return c; const r = boxRect(byId.get(id)!); return { x: r.x, y: r.y, width: r.w, height: r.h }; };
+  const out = new Map<string, FrameBox>();
+  for (const id of changed.keys()) {
+    let c = now(id), child = id;
+    for (let p = pm.get(child); p; p = pm.get(p)) {
+      const r = out.get(p) ?? now(p);
+      const x = Math.min(r.x, c.x - FRAME_PAD.x), y = Math.min(r.y, c.y - padTop(p));
+      const width = Math.max(r.x + r.width, c.x + c.width + FRAME_PAD.x) - x, height = Math.max(r.y + r.height, c.y + c.height + FRAME_PAD.bottom) - y;
+      c = { x, y, width, height };
+      if (x < r.x || y < r.y || width > r.width || height > r.height) out.set(p, c);
+    }
+  }
+  return out;
+}
 
 /**
  * Reading order of boxes as a person would read them: rows top to bottom (boxes whose vertical
@@ -209,7 +234,9 @@ export function organize(cards: CardNodeT[], frames: FrameNodeT[], _edges: NoteE
       p = pm.get(p);
     }
   }
-  const used = frames.filter((f) => hasCards.has(f.id));
+  // frames with cards, and any frame (empty ones too) inside one of those: it moves with it
+  const held = (id: string) => { for (let p: string | undefined = id; p; p = pm.get(p)) if (hasCards.has(p)) return true; return false; };
+  const used = frames.filter((f) => held(f.id));
   const usedIds = new Set(used.map((f) => f.id));
   const cardById = new Map(cards.map((c) => [c.id, c]));
   const frameById = new Map(used.map((f) => [f.id, f]));
@@ -230,7 +257,7 @@ export function organize(cards: CardNodeT[], frames: FrameNodeT[], _edges: NoteE
   // a frame's outer size: snug around its laid-out contents (a frame sized by hand too: Pack trims it)
   const frameOuter = (id: string) => {
     const b = boxes.get(id)!;
-    return { w: b.w + FRAME_PAD.x * 2, h: b.h + FRAME_PAD.top + FRAME_PAD.bottom };
+    return { w: b.w + FRAME_PAD.x * 2, h: b.h + padTop(id) + FRAME_PAD.bottom };
   };
   const nowRect = (id: string): Rect => {
     const n = cardById.get(id) ?? frameById.get(id)!;
@@ -250,6 +277,10 @@ export function organize(cards: CardNodeT[], frames: FrameNodeT[], _edges: NoteE
     // readingOrder), so packing again changes nothing.
     // A section holding only cards: a grid with as many columns as bring the frame closest to a fixed shape (about
     // 1.6 : 1, whatever the window size; a frame you sized by hand: as many as fit its width).
+    if (!root && !items.length) { // an empty frame keeps its size
+      const f = frameSize(frameById.get(cid)!);
+      return { w: f.w - FRAME_PAD.x * 2, h: f.h - padTop(cid) - FRAME_PAD.bottom, rel };
+    }
     if (!root && items.every((id) => cardById.has(id))) {
       const fr = frameById.get(cid)!;
       const maxW = fr.data.sized ? frameSize(fr).w - FRAME_PAD.x * 2 : Infinity;
@@ -263,7 +294,7 @@ export function organize(cards: CardNodeT[], frames: FrameNodeT[], _edges: NoteE
         });
         return { w: colW.reduce((t, w) => t + w, 0) + CG * (colW.length - 1), h: rowH.reduce((t, h) => t + h, 0) + CG * (rowH.length - 1), rel };
       };
-      const shape = (b: Box) => Math.abs(Math.log((b.w + FRAME_PAD.x * 2) / (b.h + FRAME_PAD.top + FRAME_PAD.bottom) / SHAPE));
+      const shape = (b: Box) => Math.abs(Math.log((b.w + FRAME_PAD.x * 2) / (b.h + padTop(cid) + FRAME_PAD.bottom) / SHAPE));
       let best = grid(1);
       for (let k = 2; k <= Math.min(items.length, 8); k++) {
         const cand = grid(k);
@@ -320,7 +351,7 @@ export function organize(cards: CardNodeT[], frames: FrameNodeT[], _edges: NoteE
         const b = boxes.get(id)!;
         const o = frameOuter(id);
         framePos.set(id, { x: Math.round(x), y: Math.round(y), width: Math.round(o.w), height: Math.round(o.h) });
-        place(b, x + FRAME_PAD.x, y + FRAME_PAD.top);
+        place(b, x + FRAME_PAD.x, y + padTop(id));
       }
     }
   };

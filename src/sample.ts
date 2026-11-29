@@ -15,8 +15,6 @@ export function sampleBoard(): Pick<Board, "nodes" | "edges"> {
     position: { x, y },
     width,
     height,
-    style: { pointerEvents: "none" },
-    dragHandle: ".frame-head",
     data: { title, color },
   });
   const edge = (a: string, b: string, label = ""): NoteEdge => ({

@@ -65,9 +65,22 @@ export function viewEdges(nodes: AppNode[], edges: NoteEdge[], mode: LineMode, h
   const mid = (id: string) => { const r = rects.get(id); return r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : { x: 0, y: 0 }; };
   // solid things a corner-turning (L) link should not run through
   const solids = nodes.filter((n) => isCard(n) || (isFrame(n) && n.data.collapsed)).map((n) => [n.id, rects.get(n.id)!] as const).filter(([, r]) => !!r);
+  const open = new Set(nodes.filter((n) => isFrame(n) && !n.data.collapsed).map((n) => n.id));
+  /** is `id` an open frame holding the centre of the (smaller) box `i`? */
+  const around = (id: string, o: R, i: R) => {
+    const cx = i.x + i.w / 2, cy = i.y + i.h / 2;
+    return open.has(id) && o.w * o.h > i.w * i.h && cx >= o.x && cx <= o.x + o.w && cy >= o.y && cy <= o.y + o.h;
+  };
+  const outerEnd = new Map<string, "s" | "t">();
   for (const e of list) {
     const ra = rects.get(e.source), rb = rects.get(e.target);
-    let sh = pickSides(ra, rb);
+    // a link between a frame and something inside it runs from the inner thing out to one side of the frame
+    const out = ra && rb ? (around(e.source, ra, rb) ? "s" : around(e.target, rb, ra) ? "t" : null) : null;
+    if (out) {
+      outerEnd.set(e.id, out);
+    }
+    let sh: [string, string] | null = out ? null : pickSides(ra, rb);
+    if (out) { const s = nearSide(out === "s" ? rb! : ra!, out === "s" ? ra! : rb!); sh = [`s-${s}`, `t-${s}`]; }
     if (!sh) continue;
     if (isL(sh) && lCrosses(ra!, rb!, sh, solids.filter(([id]) => id !== e.source && id !== e.target).map(([, r]) => r))) sh = pickSides(ra, rb, false);
     if (!sh) continue;
@@ -97,7 +110,10 @@ export function viewEdges(nodes: AppNode[], edges: NoteEdge[], mode: LineMode, h
     else if (mode === "selected") (rel ? (st = "hot") : (hidden = true));
     else if (mode === "focus" && active) st = rel ? "hot" : "dim";
     const so = port.get(e.id + "|s") ?? 0, to = port.get(e.id + "|t") ?? 0;
-    return { ...e, hidden, sourceHandle: sh?.[0] ?? e.sourceHandle, targetHandle: sh?.[1] ?? e.targetHandle, data: { ...e.data, st, so, to, ...straightAcross(rects.get(e.source), rects.get(e.target), sh, so) } };
+    const flip = outerEnd.get(e.id);
+    // the straight run is placed by the inner end when the other end is the frame around it
+    const [first, second] = flip === "s" ? [e.target, e.source] : [e.source, e.target];
+    return { ...e, hidden, sourceHandle: sh?.[0] ?? e.sourceHandle, targetHandle: sh?.[1] ?? e.targetHandle, data: { ...e.data, st, so, to, flip, ...straightAcross(rects.get(first), rects.get(second), sh, flip === "s" ? to : so) } };
   });
 }
 
@@ -105,6 +121,13 @@ type R = { x: number; y: number; w: number; h: number };
 const L_MIN = 40; // both gaps at least this big before a link turns a corner (L) instead of a Z
 const EDGE_IN = 12; // a straight link stays at least this far from a card's corner
 
+const INNER_RUN = 80; // room enough for a visible link from something to the side of the frame around it
+/** The frame side an inner box links to: the nearest with room for a line, else the roomiest (never the title's side). */
+function nearSide(i: R, o: R) {
+  const gaps: [string, number][] = [["l", i.x - o.x], ["r", o.x + o.w - (i.x + i.w)], ["b", o.y + o.h - (i.y + i.h)]];
+  gaps.sort((a, b) => a[1] - b[1]);
+  return (gaps.find((g) => g[1] >= INNER_RUN) ?? gaps[gaps.length - 1])[0];
+}
 const isL = (sh: [string, string]) => /[lr]$/.test(sh[0]) !== /[lr]$/.test(sh[1]);
 const sidePoint = (r: R, h: string) => {
   const s = h.slice(-1);

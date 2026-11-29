@@ -1,12 +1,12 @@
 import { fullH } from "./heights";
-import { boxRect, cardW, estHeight, FRAME_PAD, frameSize, parentMap, readingOrder } from "./layout";
+import { boxRect, cardW, estHeight, FRAME_PAD, frameSize, padTop, parentMap, readingOrder } from "./layout";
 import { isCard, isFrame, type AppNode, type FrameNodeT, type NoteEdge } from "./types";
 
 type R = { x: number; y: number; w: number; h: number };
 const FRAME_MIN_W = 260;
 /** The frame box that fits snugly around these rects (padding included). */
-const wrap = (rs: R[]): R => {
-  const x = Math.min(...rs.map((r) => r.x)) - FRAME_PAD.x, y = Math.min(...rs.map((r) => r.y)) - FRAME_PAD.top;
+const wrap = (rs: R[], id: string): R => {
+  const x = Math.min(...rs.map((r) => r.x)) - FRAME_PAD.x, y = Math.min(...rs.map((r) => r.y)) - padTop(id);
   const x2 = Math.max(...rs.map((r) => r.x + r.w)) + FRAME_PAD.x, y2 = Math.max(...rs.map((r) => r.y + r.h)) + FRAME_PAD.bottom;
   return { x, y, w: Math.max(x2 - x, FRAME_MIN_W), h: y2 - y };
 };
@@ -52,7 +52,7 @@ export function tidy(nodes: AppNode[], edges: NoteEdge[], locked: Set<string>, f
     // a frame grows around anything moved below, so it keeps holding it (Space out trims it snugly afterwards)
     const grow = () => {
       if (!c) return;
-      const f = rect.get(c)!, w = wrap(items.map((id) => rect.get(id)!));
+      const f = rect.get(c)!, w = wrap(items.map((id) => rect.get(id)!), c);
       const x = Math.min(f.x, w.x), y = Math.min(f.y, w.y);
       rect.set(c, { x, y, w: Math.max(f.x + f.w, w.x + w.w) - x, h: Math.max(f.y + f.h, w.y + w.h) - y });
     };
@@ -197,13 +197,13 @@ function evenGaps(items: string[], rect: Map<string, R>, gapOf: (a: string, b: s
  * (pinned things don't move; the other side takes the whole push). Frames move as a block with
  * everything inside them, and fit snugly around their contents. Works inside-out.
  */
-export function spaceOut(nodes: AppNode[], locked: Set<string>, fixedH: Map<string, number> = new Map(), opt: { touch?: Iterable<string>; growOnly?: boolean; fitOnly?: Set<string>; even?: boolean } = {}) {
+export function spaceOut(nodes: AppNode[], locked: Set<string>, fixedH: Map<string, number> = new Map(), opt: { touch?: Iterable<string>; growOnly?: boolean; fitOnly?: Set<string>; even?: boolean; pm?: Map<string, string> } = {}) {
   // scoped ("make room"): only pairs involving the touched things (and whatever they push) are separated, the touched
   // things hold their spot, and frames only grow. Used after a drop and after the assistant adds cards.
   const scoped = !!opt.touch;
   const touch = new Set(opt.touch ?? []);
   const heavy = new Set(touch);
-  const pm = parentMap(nodes);
+  const pm = opt.pm ?? parentMap(nodes); // given: who held whom before something grew past its outer frame
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const rect = new Map<string, R>();
   for (const n of nodes) {
@@ -230,12 +230,12 @@ export function spaceOut(nodes: AppNode[], locked: Set<string>, fixedH: Map<stri
     if (!c || !items.some((id) => touch.has(id))) return;
     const f = rect.get(c)!;
     // growOnly: fit around what was touched (the rest already sits where it was meant to; don't shift the frame's edges for it)
-    const w = wrap((opt.growOnly ? items.filter((id) => touch.has(id)) : items).map((id) => rect.get(id)!));
+    const w = wrap((opt.growOnly ? items.filter((id) => touch.has(id)) : items).map((id) => rect.get(id)!), c);
     let g = { ...w };
     if (opt.growOnly) {
       // only grow a side when something really crowds it (cards already sitting a little inside keep the edge where it is)
       const cut = (inner: number, want: number, edge: number, pad: number, dir: 1 | -1) => (dir * (want - edge) > 0 && dir * (inner - edge) > -pad / 2 ? want : edge);
-      const x = cut(w.x + FRAME_PAD.x, w.x, f.x, FRAME_PAD.x, -1), y = cut(w.y + FRAME_PAD.top, w.y, f.y, FRAME_PAD.top, -1);
+      const x = cut(w.x + FRAME_PAD.x, w.x, f.x, FRAME_PAD.x, -1), y = cut(w.y + padTop(c), w.y, f.y, padTop(c), -1);
       const r = cut(w.x + w.w - FRAME_PAD.x, w.x + w.w, f.x + f.w, FRAME_PAD.x, 1), b = cut(w.y + w.h - FRAME_PAD.bottom, w.y + w.h, f.y + f.h, FRAME_PAD.bottom, 1);
       g = { x, y, w: r - x, h: b - y };
     }
@@ -315,7 +315,7 @@ export function spaceOut(nodes: AppNode[], locked: Set<string>, fixedH: Map<stri
     }
     // 3) the frame fits snugly around what is inside it (grows or shrinks; the contents don't move). With a selection:
     //    only the frames the selection touches
-    if (c && (!opt.fitOnly || opt.fitOnly.has(c))) rect.set(c, wrap(items.map((id) => rect.get(id)!)));
+    if (c && (!opt.fitOnly || opt.fitOnly.has(c))) rect.set(c, wrap(items.map((id) => rect.get(id)!), c));
   }
 
   const pos = new Map<string, { x: number; y: number }>();
@@ -348,7 +348,7 @@ export function fitFrames(nodes: AppNode[], only?: Set<string>, fixedH: Map<stri
   const frames = nodes.filter((n) => isFrame(n) && !n.data.collapsed && (kids.get(n.id)?.length ?? 0) > 0).sort((a, b) => depth(b.id) - depth(a.id));
   const out = new Map<string, { x: number; y: number; width: number; height: number }>();
   for (const f of frames) {
-    const r = wrap(kids.get(f.id)!.map((id) => rect.get(id)!));
+    const r = wrap(kids.get(f.id)!.map((id) => rect.get(id)!), f.id);
     rect.set(f.id, r);
     if (only && !only.has(f.id)) continue;
     const s = frameSize(f as FrameNodeT);

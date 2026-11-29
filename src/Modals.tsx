@@ -320,7 +320,7 @@ const HELP: { id: string; icon: string; label: string; body: ReactNode }[] = [
       <h4>Basics</h4>
       <p>A board is an endless canvas. You put your thinking on <b>cards</b>, connect them with <b>links</b> and group them in <b>frames</b>.</p>
       <ul>
-        <li><b>New card:</b> double-click empty canvas, or press <K k="N" />. Right-click the canvas for more.</li>
+        <li><b>New card:</b> double-click empty canvas, or press <K k="N" />. With the mouse in a frame, or something in a frame selected, <K k="N" /> and <K k="F" /> add the new card or frame to that frame. Right-click the canvas for more.</li>
         <li><b>Child card:</b> select a card and press <K k="Tab" />. It is linked to its parent.</li>
         <li><b>Edit:</b> click a card's title or its notes. <K k="Esc" /> when done.</li>
         <li><b>Move around:</b> drag empty canvas to pan; scroll or pinch to zoom; <b>Fit</b> shows everything.</li>
@@ -347,10 +347,10 @@ const HELP: { id: string; icon: string; label: string; body: ReactNode }[] = [
     <>
       <h4>Links & frames</h4>
       <ul>
-        <li><b>Link two cards:</b> hover a card, drag from one of the dots on its edge and drop anywhere on the other card.</li>
+        <li><b>Link:</b> hover a card or frame, drag from one of the dots on its edge and drop anywhere on another card or frame.</li>
         <li><b>Label a link:</b> double-click it. Click a link to choose its type: leads to, part of, supports, contradicts, risk for.</li>
         <li><K k="Ctrl+H" /> hides lines; <b>View</b> in the toolbar has more line options.</li>
-        <li><b>Frame:</b> select cards and press <K k="Ctrl+G" />, or <b>Alt+double-click</b> the canvas (or press <K k="F" />, or click <b>Frame</b>) for an empty one. Click a frame's title or its empty inside to select it, drag the title to move it with everything inside, double-click the title to rename it.</li>
+        <li><b>Frame:</b> select cards and press <K k="Ctrl+G" />, or <b>Alt+double-click</b> the canvas (or press <K k="F" />, or click <b>Frame</b>) for an empty one. Click anywhere in a frame to select it, drag it from any empty spot to move it with everything inside, double-click the title to rename it.</li>
         <li><b>Drop a card into a frame:</b> the frame under your mouse pointer lights up; let go and the card lands inside it, next to what is already there (it never lands on top of another card), the frame grows sideways or down to keep a screen-like shape, and nearby cards step aside. Let go outside every frame and the card moves out. A selection box started outside a frame also selects the frame.</li>
         <li><b>Resize a frame:</b> select it and drag its edges or corners. Dragging cards in only grows it; Space out, Line up and Pack trim it snugly again (Pack and Arrange first fill it in as many columns as fit).</li>
         <li>A card belongs to the frame its centre is in. Frames can be collapsed into a single block.</li>

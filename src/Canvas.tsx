@@ -110,7 +110,7 @@ export default function Canvas() {
     el.addEventListener("mouseleave", lv);
     setSpawn(() => {
       const r = el.getBoundingClientRect();
-      return rf.screenToFlowPosition(mouse.current ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      return { ...rf.screenToFlowPosition(mouse.current ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 }), over: !!mouse.current };
     });
     return () => { el.removeEventListener("mousemove", mv, true); el.removeEventListener("mouseleave", lv); };
   }, [rf]);
@@ -267,7 +267,8 @@ export default function Canvas() {
   const mq = useRef<{ x0: number; y0: number; add: boolean; alt?: boolean } | null>(null);
   const lastClick = useRef({ t: 0, x: 0, y: 0 });
   const down = useRef({ x: 0, y: 0 });
-  const isPane = (t: EventTarget) => (t as HTMLElement).classList?.contains("react-flow__pane");
+  // empty canvas, or the empty inside of an open frame: double-click / Shift+drag / right-click work on both
+  const isBlank = (t: EventTarget) => !!(t as HTMLElement).matches?.(".react-flow__pane, .frame:not(.collapsed)");
   useEffect(() => {
     const rectOf = () => wrap.current!.getBoundingClientRect();
     const move = (e: MouseEvent) => {
@@ -322,7 +323,7 @@ export default function Canvas() {
     const upCapture = (e: MouseEvent) => {
       if (e.button !== 0 || mq.current) return;
       const d = down.current;
-      if (isPane(e.target!) && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) lastClick.current = { t: performance.now(), x: e.clientX, y: e.clientY };
+      if (isBlank(e.target!) && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) lastClick.current = { t: performance.now(), x: e.clientX, y: e.clientY };
     };
     // Shift held + sliding one finger (no click): draw a selection box; letting go of Shift selects
     const hover = { on: false, x: 0, y: 0 };
@@ -458,7 +459,9 @@ export default function Canvas() {
             ...n,
             hidden: hide,
             className: cls,
-            style: { ...n.style, pointerEvents: n.data.collapsed ? ("all" as const) : ("none" as const) },
+            // draggable from anywhere inside (boards saved earlier limited this to the title)
+            style: { ...n.style, pointerEvents: "all" as const },
+            dragHandle: undefined,
             zIndex: z,
           });
         }
@@ -507,6 +510,13 @@ export default function Canvas() {
     window.addEventListener(kind === "mouse" ? "mouseup" : "touchend", up, true);
   };
 
+  const openMenu = (e: { clientX: number; clientY: number; preventDefault(): void }) => {
+    e.preventDefault();
+    const p = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    const r = canvasRect();
+    setMenu({ x: e.clientX - r.left, y: e.clientY - r.top, fx: p.x, fy: p.y });
+  };
+
   return (
     <div
       ref={wrap}
@@ -527,7 +537,7 @@ export default function Canvas() {
           return;
         }
         down.current = { x: e.clientX, y: e.clientY };
-        if (e.button !== 0 || !isPane(e.target)) return;
+        if (e.button !== 0 || !isBlank(e.target)) return;
         const L = lastClick.current;
         const dbl = performance.now() - L.t < 450 && Math.hypot(e.clientX - L.x, e.clientY - L.y) < 10;
         if (dbl || e.shiftKey) {
@@ -551,6 +561,7 @@ export default function Canvas() {
         onNodeMouseEnter={(e, n) => {
           const st = useStore.getState();
           if (e.buttons || (st.lineMode !== "focus" && st.lineMode !== "selected")) return; // hover is unused otherwise
+          if (isFrame(n) && !n.data.collapsed) return; // crossing a frame's inside shouldn't dim the board
           st.setHover(n.id);
         }}
         onNodeMouseLeave={() => useStore.getState().setHover(null)}
@@ -564,15 +575,17 @@ export default function Canvas() {
         onConnectEnd={(e, cs) => {
           wrap.current?.classList.remove("linking");
           if (cs.isValid || !cs.fromNode) return; // landed on a connection point: onConnect already ran
-          // dropped anywhere on a card (not just on a connection point): attach to that card
+          // dropped anywhere on a card or frame (not just on a connection point): attach to it
           const pt = "changedTouches" in e ? e.changedTouches[0] : e;
-          const el = document.elementFromPoint(pt.clientX, pt.clientY)?.closest<HTMLElement>(".react-flow__node");
-          const to = el?.dataset.id;
-          if (!to || to === cs.fromNode.id) return;
+          // (look past the dots' grab areas, which reach outside their card: what is visibly under the pointer counts)
+          const el = document.elementsFromPoint(pt.clientX, pt.clientY).find((x) => !x.classList.contains("react-flow__handle"))?.closest<HTMLElement>(".react-flow__node");
           const from = cs.fromNode.id;
+          const to = el?.dataset.id;
+          if (!to || to === from) return;
           onConnect({ source: from, target: to, sourceHandle: null, targetHandle: null });
         }}
         connectionMode={ConnectionMode.Loose}
+        isValidConnection={(c) => c.source !== c.target}
         connectionRadius={48}
         onNodeDragStart={dragBegin}
         onNodeDrag={dragging}
@@ -587,22 +600,8 @@ export default function Canvas() {
           setTimeout(() => useStore.getState().dropInto(ids, target, cursor), 0);
         }}
         onEdgeDoubleClick={(_, e) => useStore.getState().setEditingEdge(e.id)}
-        onPaneClick={(e) => {
-          // a click on the empty inside of a frame selects that frame (the innermost one)
-          const p = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
-          const st = useStore.getState();
-          const hid = collapsedOwners(st.board.nodes).hidden;
-          const hit = st.board.nodes.filter((n) => isFrame(n) && !hid.has(n.id)).map((n) => ({ n, b: boxRect(n) }))
-            .filter(({ b }) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h)
-            .sort((a, b) => a.b.w * a.b.h - b.b.w * b.b.h)[0];
-          if (hit) st.selectIds([hit.n.id], e.shiftKey);
-        }}
-        onPaneContextMenu={(e) => {
-          e.preventDefault();
-          const p = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
-          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-          setMenu({ x: e.clientX - r.left, y: e.clientY - r.top, fx: p.x, fy: p.y });
-        }}
+        onPaneContextMenu={openMenu}
+        onNodeContextMenu={(e) => { if (isBlank(e.target)) openMenu(e); }}
         zoomOnScroll={false}
         zoomOnPinch={false}
         panOnScroll={false}

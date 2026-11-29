@@ -1,4 +1,6 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
+import { WrapField } from "./Editable";
+import { headH } from "./heights";
 import { Icon } from "./icons";
 import { NodeResizer, type NodeProps } from "@xyflow/react";
 import { AllHandles } from "./Handles";
@@ -7,15 +9,23 @@ import { useStore } from "./store";
 
 export const FRAME_COLORS = ["#7c9cff", "#5ad1a0", "#f5c451", "#ff8a65", "#c58bff", "#6ad4e8"];
 
-function FrameNode({ id, data, selected }: NodeProps<FrameNodeT>) {
+function FrameNode({ id, data, selected, width }: NodeProps<FrameNodeT>) {
   const upd = useStore((s) => s.updateFrame);
   const bump = useStore((s) => s.bumpFont);
   const toggle = useStore((s) => s.toggleCollapse);
   const [editing, setEditing] = useState(false);
   const count = useStore((s) => (data.collapsed ? s.board.nodes.filter((n) => n.type === "card" && data.members?.includes(n.id)).length : 0));
   const c = FRAME_COLORS[data.color % FRAME_COLORS.length];
+  const head = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = head.current;
+    if (!el || data.collapsed) return;
+    const ro = new ResizeObserver(() => { headH.set(id, el.offsetHeight); useStore.getState().fitHead(id); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [id, data.collapsed]);
   return (
-    <div className={`frame${data.collapsed ? " collapsed" : ""}${data.ghost ? " ghost" : ""}`} style={{ ["--fc" as string]: c, ["--cfs" as string]: data.fs ?? 1 }}>
+    <div className={`frame${data.collapsed ? " collapsed" : ""}${data.ghost ? " ghost" : ""}`} style={{ ["--fc" as string]: c, ["--cfs" as string]: data.fs ?? 1, ["--fw" as string]: width ?? 600, ["--len" as string]: Math.max(11, data.title.length) }}>
       <NodeResizer
         isVisible={!!selected && !data.collapsed}
         minWidth={200}
@@ -25,20 +35,20 @@ function FrameNode({ id, data, selected }: NodeProps<FrameNodeT>) {
         // your size sticks (fitting only grows it from now on); if it grew into its neighbours, they step aside
         onResizeEnd={() => { upd(id, { sized: true }); setTimeout(() => useStore.getState().makeRoom([id]), 0); }}
       />
-      <AllHandles hidden />
-      <div className="frame-head">
+      <AllHandles frame />
+      <div className="frame-head" ref={head}>
         <button className="frame-chev nodrag" title={data.collapsed ? "Expand group" : "Collapse group into one block"} onClick={() => toggle(id)}><Icon name={data.collapsed ? "chevR" : "chev"} size={13} /></button>
         <button className="frame-dot nodrag" title="Change color" onClick={() => upd(id, { color: data.color + 1 })} />
         {editing || data.focus ? (
-          <input
+          <WrapField
             className="frame-title nodrag nopan"
             value={data.title}
             autoFocus
             placeholder="Group name"
             onFocus={(e) => { e.target.select(); if (data.focus) upd(id, { focus: false }); setEditing(true); }}
-            onChange={(e) => upd(id, { title: e.target.value })}
+            onChange={(e) => upd(id, { title: e.target.value.replace(/[\r\n]+/g, " ") })}
             onBlur={() => setEditing(false)}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") (e.target as HTMLElement).blur(); e.stopPropagation(); }}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); (e.target as HTMLElement).blur(); } e.stopPropagation(); }}
           />
         ) : (
           // a plain label: click selects the frame, drag moves it, double-click renames it

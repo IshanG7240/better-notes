@@ -48,6 +48,7 @@ const SECTIONS: [string, C[]][] = [
     ["idea", "Link this card…", [
       "- [ ] Hover this card to see dots on its edges",
       "- [ ] Drag from a dot and drop anywhere on the card below",
+      "Frames have dots too: link cards and frames in any combination",
       "Double-click a link to label it; click it to pick a type (leads to, part of, supports…)",
     ]],
     ["idea", "…to this one", [
@@ -57,10 +58,11 @@ const SECTIONS: [string, C[]][] = [
     ["task", "Put cards in a frame", [
       "- [ ] Shift+drag on empty canvas to select several cards",
       "- [ ] Press Ctrl+G to put them in a frame",
-      "Drag a frame by its title: everything inside moves with it; double-click the title to rename it",
+      "Drag a frame from anywhere inside it: everything in it moves too; double-click the title to rename it",
       "Drag a card over a frame: it lights up where your pointer is; let go and the frame makes room for it",
       "Select a frame and drag its edges or corners to resize it; it keeps the size you give it",
       "For an empty frame: Alt+double-click the canvas, press F, or click **Frame** in the toolbar",
+      "N and F add to the frame under the mouse, or the one holding what is selected",
     ]],
   ]],
   ["4 · Tidying up", [
@@ -142,7 +144,7 @@ export function guideBoard(): Pick<Board, "nodes" | "edges"> {
     });
     frames.push({
       id: `gf${i}`, type: "frame", position: { x: fx, y: 0 }, width: CARD_W + FRAME_PAD.x * 2, height: y - GAP + FRAME_PAD.bottom,
-      zIndex: -1, style: { pointerEvents: "none" }, dragHandle: ".frame-head", data: { title, color: i },
+      zIndex: -1, data: { title, color: i },
     });
   });
   return { nodes: [...frames, ...cards], edges: [] };

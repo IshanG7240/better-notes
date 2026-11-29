@@ -1,23 +1,28 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { reportLabel, useLabelOffset } from "./labels";
-import { BaseEdge, EdgeLabelRenderer, getBezierPath, getStraightPath, type EdgeProps } from "@xyflow/react";
+import { BaseEdge, EdgeLabelRenderer, getBezierPath, getStraightPath, Position, type EdgeProps } from "@xyflow/react";
 import { stepRoute, type Side } from "./route";
 import { useStore } from "./store";
 import { LINK_TYPES, typeOf } from "./linktypes";
 import type { NoteEdge } from "./types";
 
+const OPPOSITE = { [Position.Left]: Position.Right, [Position.Right]: Position.Left, [Position.Top]: Position.Bottom, [Position.Bottom]: Position.Top };
+
 function LabelEdge(p: EdgeProps) {
   const edgeStyle = useStore((s) => s.edgeStyle);
   const labelsOnFocus = useStore((s) => s.labelsOnFocus);
-  const d = (p.data ?? {}) as { st?: string; so?: number; to?: number; del?: boolean; ay?: number; ax?: number };
+  const d = (p.data ?? {}) as { st?: string; so?: number; to?: number; del?: boolean; ay?: number; ax?: number; flip?: "s" | "t" };
   const resolve = useStore((s) => s.resolveEdgeDel);
   const shift = (pos: string, o: number) => (pos === "left" || pos === "right" ? [0, o] : [o, 0]);
   const [sdx, sdy] = shift(p.sourcePosition, d.so ?? 0);
   const [tdx, tdy] = shift(p.targetPosition, d.to ?? 0);
+  // an end on the frame around the other end faces inwards (see viewEdges)
+  const sourcePosition = d.flip === "s" ? OPPOSITE[p.sourcePosition] : p.sourcePosition;
+  const targetPosition = d.flip === "t" ? OPPOSITE[p.targetPosition] : p.targetPosition;
   const geo = {
-    sourceX: p.sourceX + sdx, sourceY: p.sourceY + sdy, sourcePosition: p.sourcePosition,
-    targetX: p.targetX + tdx, targetY: p.targetY + tdy, targetPosition: p.targetPosition,
+    sourceX: p.sourceX + sdx, sourceY: p.sourceY + sdy, sourcePosition,
+    targetX: p.targetX + tdx, targetY: p.targetY + tdy, targetPosition,
   };
   // cards whose edges overlap: one straight line across (see straightAcross in lines.ts)
   if (d.ay !== undefined) geo.sourceY = geo.targetY = d.ay;
@@ -29,7 +34,7 @@ function LabelEdge(p: EdgeProps) {
     let h = 0;
     for (const ch of p.id) h = (h * 31 + ch.charCodeAt(0)) | 0;
     const lane = ((Math.abs(h) % 7) - 3) * 8;
-    [path, lx, ly] = stepRoute(geo.sourceX, geo.sourceY, p.sourcePosition as Side, geo.targetX, geo.targetY, p.targetPosition as Side, lane);
+    [path, lx, ly] = stepRoute(geo.sourceX, geo.sourceY, sourcePosition as Side, geo.targetX, geo.targetY, targetPosition as Side, lane);
   } else [path, lx, ly] = getBezierPath(geo);
   const st = d.st ?? "";
   const editing = useStore((s) => s.editingEdge === p.id);

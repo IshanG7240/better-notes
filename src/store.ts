@@ -37,7 +37,7 @@ import { sampleBoard } from "./sample";
 import { guideBoard, GUIDE_NAME } from "./guide";
 import { aggregateEdges, collapsedOwners } from "./lines";
 import { spawnPoint } from "./spawn";
-import { CARD_W, setCardDefault, cardW, FRAME_PAD, boxRect, descendants, estHeight, guessHeight, frameSize, layoutNew, membersOf, organize, COLLAPSED, parentMap, readingOrder, screenAspect } from "./layout";
+import { CARD_W, setCardDefault, cardW, FRAME_PAD, boxRect, descendants, estHeight, guessHeight, frameSize, padTop, growAncestors, layoutNew, membersOf, organize, COLLAPSED, parentMap, readingOrder, screenAspect } from "./layout";
 import { fullH } from "./heights";
 import { spaceOut, tidy, fitFrames } from "./tidy";
 import { flowEdges, isLinkType, type LinkType } from "./linktypes";
@@ -152,6 +152,8 @@ interface State {
   hoverId: string | null;
   setHover(id: string | null): void;
   toggleCollapse(frameId: string): void;
+  /** a wrapped title needs more room: the frame grows upwards so nothing inside covers it */
+  fitHead(frameId: string): void;
   canUndo: boolean;
   canRedo: boolean;
   undo(): void;
@@ -201,10 +203,10 @@ interface State {
    *  Works on `only` (ids; [] = the whole board), else on the selection, else on the whole board: see layoutScope */
   organizeLayout(mode?: "space", quiet?: boolean, only?: string[]): void;
   /** after a drop or new cards: frames grow to hold them and close neighbours move aside (nothing else moves) */
-  makeRoom(ids: string[]): void;
+  makeRoom(ids: string[], pmBefore?: Map<string, string>): void;
   /** a drag ended with the cursor over `target` (a frame, or null for open canvas): what was dragged moves fully into it (or out of
    *  frames it doesn't belong to), then makeRoom */
-  dropInto(ids: string[], target: string | null, cursor?: { x: number; y: number }): void;
+  dropInto(ids: string[], target: string | null, cursor?: { x: number; y: number }, fresh?: boolean): void;
   /** tight reading-order packing of `only` ([] = the whole board), else the selection (selected frames, and selected cards
    *  with the other selected cards of their frame), else the whole board */
   compactLayout(second?: boolean, only?: string[]): void;
@@ -290,6 +292,36 @@ let run: { boardId: string; snapshot: Board; refs: Map<string, string>; applied:
 
 const mapNode = (nodes: AppNode[], id: string, fn: (n: AppNode) => AppNode) => nodes.map((n) => (n.id === id ? fn(n) : n));
 
+/** about the height of a new empty card (selected, so the notes box shows) */
+const NEW_CARD_H = 190;
+/** The frame a new card / frame (N, F) joins: the open one under the mouse, else the one holding what is selected
+ *  (then `near` is where that sits, so the new thing lands next to it). */
+function homeFrame(nodes: AppNode[]): { frame: FrameNodeT; near?: { x: number; y: number } } | null {
+  const { hidden } = collapsedOwners(nodes);
+  const visible = nodes.filter((n) => !hidden.has(n.id));
+  const open = visible.filter(isFrame).filter((f) => !f.data.collapsed);
+  const p = spawnPoint();
+  const under = p.over
+    ? open.map((f) => ({ f, b: boxRect(f) }))
+        .filter(({ b }) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h)
+        .sort((a, b) => a.b.w * a.b.h - b.b.w * b.b.h)[0]?.f
+    : undefined;
+  if (under) return { frame: under };
+  const sel = visible.filter((n) => n.selected);
+  const pm = parentMap(visible);
+  const homes = new Set(sel.map((n) => pm.get(n.id)));
+  const frame = homes.size === 1 ? open.find((f) => homes.has(f.id)) : undefined;
+  return frame ? { frame, near: { ...sel[sel.length - 1].position } } : null;
+}
+/** a spot for something of that size, pulled inside the frame and clear of its title */
+function within(f: FrameNodeT, at: { x: number; y: number }, size: { w: number; h: number }) {
+  const r = boxRect(f), P = FRAME_PAD;
+  return {
+    x: Math.round(Math.max(r.x + P.x, Math.min(at.x, r.x + r.w - P.x - size.w))),
+    y: Math.round(Math.max(r.y + padTop(f.id), Math.min(at.y, r.y + r.h - P.bottom - size.h))),
+  };
+}
+
 export const useStore = create<State>()((set, get) => ({
   board: { id: "tmp", name: "Untitled", nodes: [], edges: [], updatedAt: Date.now() },
   boards: [],
@@ -338,7 +370,26 @@ export const useStore = create<State>()((set, get) => ({
   canRedo: false,
   undo: () => stepHistory(-1),
   redo: () => stepHistory(1),
+  fitHead(id) {
+    const nodes = get().board.nodes;
+    const f = nodes.find((n) => n.id === id);
+    if (!f || !isFrame(f) || f.data.collapsed || padTop(id) === FRAME_PAD.top) return;
+    const { hidden } = collapsedOwners(nodes);
+    const inside = descendants(f, nodes).filter((n) => !hidden.has(n.id));
+    if (!inside.length) return;
+    const need = Math.ceil(padTop(id) - (Math.min(...inside.map((n) => n.position.y)) - f.position.y));
+    if (need <= 0) return;
+    const { w, h } = frameSize(f);
+    const box = { x: f.position.x, y: f.position.y - need, width: w, height: h + need };
+    const visible = nodes.filter((n) => !hidden.has(n.id));
+    const boxes = growAncestors(visible, parentMap(visible), new Map([[id, box]])).set(id, box);
+    set((s) => ({ board: { ...s.board, nodes: s.board.nodes.map((n) => { const b = boxes.get(n.id); return b ? ({ ...n, position: { x: b.x, y: b.y }, width: b.width, height: b.height } as AppNode) : n; }) } }));
+  },
   toggleCollapse(id) {
+    const { nodes } = get().board;
+    const visible = nodes.filter((n) => !collapsedOwners(nodes).hidden.has(n.id));
+    const before = parentMap(visible); // an inner frame may be bigger than its outer one once it opens
+    const closed = nodes.find((n) => n.id === id && isFrame(n) && n.data.collapsed) as FrameNodeT | undefined;
     set((s) => {
       const f = s.board.nodes.find((n) => n.id === id);
       if (!f || !isFrame(f)) return s;
@@ -358,6 +409,11 @@ export const useStore = create<State>()((set, get) => ({
         return ms.has(n.id) && n.selected ? { ...n, selected: false } : n;
       });
     });
+    if (!closed || !before.has(id)) return;
+    // an inner frame opened: the frames around it grow and its neighbours move aside; what is inside it stays its own
+    const now = get().board.nodes;
+    const own = parentMap(now.filter((n) => n.id === id || closed.data.members?.includes(n.id)));
+    get().makeRoom([id], new Map([...visible.map((n) => [n.id, before.get(n.id) ?? ""] as const), ...own, [id, before.get(id)!]]));
   },
   lineOpacity: (() => { const v = pref("lineOpacity", 0.8); document.documentElement.style.setProperty("--line-op", String(v)); return v; })(),
   dimOpacity: (() => { const v = pref("dimOpacity", 0.09); document.documentElement.style.setProperty("--dim-op", String(v)); return v; })(),
@@ -619,7 +675,13 @@ export const useStore = create<State>()((set, get) => ({
   },
   addRootCard() {
     const p = spawnPoint();
-    get().addCard({ x: Math.round(p.x - cardW({}) / 2), y: Math.round(p.y - 30) });
+    const at = { x: Math.round(p.x - cardW({}) / 2), y: Math.round(p.y - 30) };
+    const home = homeFrame(get().board.nodes);
+    if (!home) return void get().addCard(at);
+    const size = { w: cardW({}), h: NEW_CARD_H };
+    const id = get().addCard(home.near ?? within(home.frame, at, size));
+    fullH.set(id, size.h); // until it is drawn and measured
+    get().dropInto([id], home.frame.id, undefined, true);
   },
   addChild(parentId, focus = true) {
     const p = get().board.nodes.find((n) => n.id === parentId);
@@ -642,22 +704,29 @@ export const useStore = create<State>()((set, get) => ({
     set((s) => ({ board: { ...s.board, nodes: s.board.nodes.map((n) => (!!n.selected === (n.id === id) ? n : { ...n, selected: n.id === id })) } })),
 
   addFrame(pos0) {
-    const pos = pos0.x === 0 && pos0.y === 0 ? (() => { const p = spawnPoint(); return { x: Math.round(p.x - 230), y: Math.round(p.y - 30) }; })() : pos0;
+    const spawn = pos0.x === 0 && pos0.y === 0; // F or the button, not a clicked spot
+    const home = spawn ? homeFrame(get().board.nodes) : null;
+    const size = { w: CARD_W + FRAME_PAD.x * 2, h: 320 };
+    let pos = pos0;
+    if (spawn) {
+      const p = spawnPoint();
+      pos = { x: Math.round(p.x - 230), y: Math.round(p.y - 30) };
+      if (home) pos = home.near ?? within(home.frame, pos, size);
+    }
     const id = `f_${uid()}`;
     const n = get().board.nodes.filter(isFrame).length;
     const f: FrameNodeT = {
       id,
       type: "frame",
       position: pos,
-      width: 460,
-      height: 320,
+      width: size.w, // room for a card, and for a title as wide as one before it wraps
+      height: size.h,
       zIndex: -1,
       selected: true,
-      style: { pointerEvents: "none" },
-      dragHandle: ".frame-head",
       data: { title: "", color: n, focus: true },
     };
     set((s) => ({ board: { ...s.board, nodes: [f, ...s.board.nodes.map((x) => ({ ...x, selected: false }))] } }));
+    if (home) get().dropInto([id], home.frame.id, undefined, true);
   },
   groupSelection() {
     const { board } = get();
@@ -677,8 +746,6 @@ export const useStore = create<State>()((set, get) => ({
       height: y2 - y,
       zIndex: -1,
       selected: true,
-      style: { pointerEvents: "none" },
-      dragHandle: ".frame-head",
       data: { title: "", color: board.nodes.filter(isFrame).length, focus: true },
     };
     set((s) => ({ board: { ...s.board, nodes: [f, ...s.board.nodes.map((n) => ({ ...n, selected: false }))] } }));
@@ -686,7 +753,7 @@ export const useStore = create<State>()((set, get) => ({
   movePositions: (pos) =>
     set((s) => ({ board: { ...s.board, nodes: s.board.nodes.map((n) => (pos.has(n.id) ? { ...n, position: pos.get(n.id)! } : n)) } })),
 
-  dropInto(ids, target, cursor) {
+  dropInto(ids, target, cursor, fresh) {
     const nodes = get().board.nodes;
     const { hidden } = collapsedOwners(nodes);
     const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -696,7 +763,7 @@ export const useStore = create<State>()((set, get) => ({
       const n = byId.get(id);
       if (!n) continue;
       moving.add(id);
-      if (isFrame(n)) for (const d of n.data.collapsed ? nodes.filter((x) => n.data.members?.includes(x.id)) : descendants(n, nodes)) moving.add(d.id);
+      if (isFrame(n) && !fresh) for (const d of n.data.collapsed ? nodes.filter((x) => n.data.members?.includes(x.id)) : descendants(n, nodes)) moving.add(d.id);
     }
     const group = [...moving].map((id) => byId.get(id)!).filter((n) => !hidden.has(n.id));
     if (!group.length) return get().makeRoom(ids);
@@ -726,7 +793,7 @@ export const useStore = create<State>()((set, get) => ({
       }
       if (T) {
         // inside the target, clear of its title (the frame grows right / down to hold it)
-        const r = T.r, P = FRAME_PAD;
+        const r = T.r, P = { ...FRAME_PAD, top: padTop(T.f.id) };
         const nx = Math.max(bx, r.x + P.x);
         const ny = Math.max(by, r.y + P.top);
         if (nx !== bx || ny !== by) { dx += nx - bx; dy += ny - by; continue; }
@@ -737,8 +804,8 @@ export const useStore = create<State>()((set, get) => ({
     if (T) {
       // don't land on what is already in the frame: take the free spot (beside or below something) that is close to
       // where it was dropped and keeps the frame near the screen's shape, then grow the frame around it right away
-      const P = FRAME_PAD, G = 36, w = box.r - box.x, h = box.b - box.y, r = T.r;
-      const inside = descendants(T.f as FrameNodeT, nodes).filter((n) => !moving.has(n.id) && !hidden.has(n.id)).map(rectOf);
+      const P = { ...FRAME_PAD, top: padTop(T.f.id) }, G = 36, w = box.r - box.x, h = box.b - box.y, r = T.r;
+      const inside = descendants(T.f as FrameNodeT, nodes.filter((n) => !moving.has(n.id))).filter((n) => !hidden.has(n.id)).map(rectOf);
       const free = (x: number, y: number) => !inside.some((q) => x < q.x + q.w + G && q.x < x + w + G && y < q.y + q.h + G && q.y < y + h + G);
       const at = { x: box.x + dx, y: box.y + dy };
       const frameFor = (x: number, y: number) => {
@@ -764,6 +831,10 @@ export const useStore = create<State>()((set, get) => ({
       const f = frameFor(box.x + dx, box.y + dy);
       if (f.w > r.w + 0.5 || f.h > r.h + 0.5) grow = { x: Math.round(f.x), y: Math.round(f.y), width: Math.round(f.w), height: Math.round(f.h) };
     }
+    // the frames around the grown one grow with it
+    const held = nodes.filter((n) => !moving.has(n.id) && !hidden.has(n.id));
+    const grown = grow ? growAncestors(held, parentMap(held), new Map([[T!.f.id, grow]])) : new Map<string, { x: number; y: number; width: number; height: number }>();
+    if (grow) grown.set(T!.f.id, grow);
     if (dx || dy || grow) {
       set((s) => ({
         animating: true,
@@ -771,21 +842,24 @@ export const useStore = create<State>()((set, get) => ({
           ...s.board,
           nodes: s.board.nodes.map((n) =>
             moving.has(n.id) ? { ...n, position: { x: n.position.x + dx, y: n.position.y + dy } }
-            : grow && n.id === T!.f.id ? ({ ...n, position: { x: grow.x, y: grow.y }, width: grow.width, height: grow.height } as AppNode)
+            : grown.has(n.id) ? ({ ...n, position: { x: grown.get(n.id)!.x, y: grown.get(n.id)!.y }, width: grown.get(n.id)!.width, height: grown.get(n.id)!.height } as AppNode)
             : n),
         },
       }));
+      setTimeout(() => set({ animating: false }), 450);
     }
-    // the frame that grew pushes its neighbours aside (and its own outer frames grow)
-    get().makeRoom(grow ? [...ids, T!.f.id] : ids);
+    // the frames that grew push their neighbours aside
+    get().makeRoom([...ids, ...grown.keys()]);
   },
-  makeRoom(ids) {
+  makeRoom(ids, pmBefore) {
     const { board } = get();
     const { hidden } = collapsedOwners(board.nodes);
     const visible = board.nodes.filter((n) => !hidden.has(n.id));
     const touch = ids.filter((id) => visible.some((n) => n.id === id));
     if (!touch.length) return;
+    // frames that were just opened or uncovered take their old place in the nesting
     const pm = parentMap(visible);
+    for (const [k, p] of pmBefore ?? []) if (p) pm.set(k, p); else pm.delete(k);
     const locked = new Set<string>();
     for (const n of visible) {
       if (!(isCard(n) && n.data.pinned)) continue;
@@ -794,7 +868,7 @@ export const useStore = create<State>()((set, get) => ({
     }
     for (const id of touch) locked.delete(id); // what you just moved may still make room for itself
     const fixedH = new Map(visible.filter(isFrame).filter((f) => f.data.collapsed).map((f) => [f.id, COLLAPSED.h]));
-    const { pos, size } = spaceOut(visible, locked, fixedH, { touch, growOnly: true });
+    const { pos, size } = spaceOut(visible, locked, fixedH, { touch, growOnly: true, pm });
     if (!pos.size && !size.size) return;
     const blocks = visible.filter(isFrame).filter((f) => f.data.collapsed);
     const shift = new Map<string, { dx: number; dy: number }>();
@@ -940,6 +1014,12 @@ export const useStore = create<State>()((set, get) => ({
         for (const p of cardPos.values()) { p.x += best.dx; p.y += best.dy; }
         for (const f of framePos.values()) { f.x += best.dx; f.y += best.dy; }
       }
+    }
+
+    // a packed inner frame may have outgrown the frames around it
+    if (!whole) {
+      const changed = new Map(selFrames.flatMap((f) => (framePos.has(f.id) ? [[f.id, framePos.get(f.id)!] as const] : [])));
+      for (const [id, box] of growAncestors(visible, pm, changed)) framePos.set(id, box);
     }
 
     const blockIds = new Set(blocks.map((f) => f.id));
@@ -1400,7 +1480,7 @@ function applyStructure(st: StructureResult, r: NonNullable<typeof run>, set: (p
   let color = board.nodes.filter(isFrame).length;
   const mkFrame = (title: string, x: number, y: number, n: number): FrameNodeT => ({
     id: `f_${uid()}`, type: "frame", position: { x, y }, width: CARD_W + FRAME_PAD.x * 2, height: FRAME_PAD.top + FRAME_PAD.bottom + n * 400,
-    zIndex: -1, style: { pointerEvents: "none" }, dragHandle: ".frame-head", data: { title, color: color++, ...(ghost ? { ghost: true } : {}) },
+    zIndex: -1, data: { title, color: color++, ...(ghost ? { ghost: true } : {}) },
   });
   const ids = new Set<string>();
 
@@ -1548,9 +1628,22 @@ function applyStructure(st: StructureResult, r: NonNullable<typeof run>, set: (p
       newFrames = frames.map((f) => { const q = framePos.get(f.id)!; return { ...f, position: shift(q), width: q.width, height: q.height }; });
       for (const c of moved) finalPos.set(c.id, shift(cardPos.get(c.id)!));
     }
+    // links to a replaced frame move to the new section with the same name; without one they go with the frame
+    const heir = new Map<string, string>();
+    for (const n of board.nodes) {
+      if (!isFrame(n) || !dropFrames.has(n.id)) continue;
+      const f = newFrames.find((k) => norm(k.data.title) === norm(n.data.title));
+      if (f) heir.set(n.id, f.id);
+    }
+    const end = (id: string) => (dropFrames.has(id) ? heir.get(id) : id);
     set((s) => ({
       board: {
         ...s.board,
+        edges: s.board.edges.flatMap((e) => {
+          const from = end(e.source), to = end(e.target);
+          if (!from || !to) return [];
+          return [from === e.source && to === e.target ? e : { ...e, source: from, target: to }];
+        }),
         nodes: [
           ...newFrames,
           ...s.board.nodes.filter((n) => !dropFrames.has(n.id)).map((n) => {
@@ -1599,7 +1692,7 @@ function applyGroups(groups: { title: string; members: string[] }[], set: (p: Pa
       cards.forEach((c, i) => moved.set(c.id, { x: x0 + FRAME_PAD.x + colX[i % cols], y: y + FRAME_PAD.top + rowY[Math.floor(i / cols)] }));
       const width = FRAME_PAD.x * 2 + (cards.length > 1 ? w * 2 + gap : w);
       const height = FRAME_PAD.top + FRAME_PAD.bottom + rowH.reduce((a, h) => a + h, 0) + gap * (rowH.length - 1);
-      frames.push({ id: `f_${uid()}`, type: "frame", position: { x: x0, y }, width, height, zIndex: -1, style: { pointerEvents: "none" }, dragHandle: ".frame-head", data: { title: g.title, color: colorIdx++ } } as FrameNodeT);
+      frames.push({ id: `f_${uid()}`, type: "frame", position: { x: x0, y }, width, height, zIndex: -1, data: { title: g.title, color: colorIdx++ } } as FrameNodeT);
       y += height + 60;
     }
     return { board: { ...st.board, nodes: [...frames, ...nodes.map((n) => (moved.has(n.id) ? { ...n, position: moved.get(n.id)! } : n))] } };

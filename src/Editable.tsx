@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type TextareaHTMLAttributes } from "react";
 import { Inline, MdLines, toggleLine } from "./md";
 
 /** Click-to-edit. Uses the click event (not mouseup): React Flow's drag handling swallows mouseup,
@@ -11,7 +11,46 @@ function useCleanClick(onClick: () => void) {
   };
 }
 
-/** Single-line text: shows plain text, click to edit. Draggable while not editing. */
+// ---- sentence case: the first letter typed on a line is capitalised ----
+// To keep it small, delete it and type it again (in notes, Ctrl+Z also undoes just the capital).
+/** The capital to use for what was just typed, if it was a single lowercase letter. */
+const capital = (e: Event) => {
+  const { inputType, data } = e as InputEvent;
+  if (inputType !== "insertText" || data?.length !== 1) return null;
+  const up = data.toUpperCase();
+  return up !== data && up.length === 1 ? up : null;
+};
+/** only indentation and markdown markers (bullet, number, checkbox, heading, quote, bold) before the cursor */
+const LINE_START = /^\s*(?:(?:[-*+>]|\d+[.)]|#{1,6})\s+)*(?:\[[ xX]\]\s+)?(?:\*{1,2}|_{1,2}|["'(])?$/;
+
+/** A title field that wraps and grows as you type (an <input> would scroll part of the title out of sight). */
+export const WrapField = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function WrapField(props, outer) {
+  const own = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(outer, () => own.current!, []);
+  const capped = useRef(false);
+  useLayoutEffect(() => {
+    const el = own.current!;
+    el.style.height = "0";
+    el.style.height = `${el.scrollHeight}px`;
+  });
+  return (
+    <textarea
+      {...props}
+      ref={own}
+      rows={1}
+      onChange={(e) => {
+        const el = e.target, up = capital(e.nativeEvent);
+        if (up && el.selectionStart === 1 && !capped.current) {
+          capped.current = true;
+          el.setRangeText(up, 0, 1, "end");
+        }
+        props.onChange?.(e);
+      }}
+    />
+  );
+});
+
+/** A title: one line of text that wraps. Shows plain text, click to edit. Draggable while not editing. */
 export function Title({
   value, onChange, placeholder, className, autoFocus, onAutoFocused, onEnter,
 }: {
@@ -19,7 +58,7 @@ export function Title({
   autoFocus?: boolean; onAutoFocused?: () => void; onEnter?: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const ref = useRef<HTMLInputElement>(null);
+  const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (autoFocus) {
       setEditing(true);
@@ -42,12 +81,12 @@ export function Title({
   const click = useCleanClick(() => setEditing(true));
   if (editing)
     return (
-      <input
+      <WrapField
         ref={ref}
         className={`${className ?? ""} title-edit nodrag nopan`}
         value={value}
         placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange(e.target.value.replace(/[\r\n]+/g, " "))}
         onBlur={() => setEditing(false)}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
@@ -75,7 +114,7 @@ export function Notes({
   const click = useCleanClick(() => { startedEmpty.current = !value.trim(); setEditing(true); });
   if (editing) return <LineEditor value={value} onChange={onChange} placeholder={placeholder} tall={startedEmpty.current} onDone={() => setEditing(false)} />;
   return (
-    <div className="notes-view" {...click}>
+    <div className={`notes-view${value.trim() ? "" : " none"}`} {...click}>
       {value.trim() ? <MdLines value={value} onToggle={(i) => onChange(toggleLine(value, i))} /> : <div className="empty">{placeholder}</div>}
     </div>
   );
@@ -148,6 +187,7 @@ function LineEditor({ value, onChange, placeholder, tall, onDone }: { value: str
   const past = useRef<{ v: string; a: number; b: number }[]>([]);
   const future = useRef<{ v: string; a: number; b: number }[]>([]);
   const lastSnap = useRef(0);
+  const capped = useRef(-1); // where the last letter was capitalised: typed there again, it stays as typed
   const [blank, setBlank] = useState(!value);
 
   useLayoutEffect(() => {
@@ -186,7 +226,7 @@ function LineEditor({ value, onChange, placeholder, tall, onDone }: { value: str
     publish(h.v);
   };
 
-  const onInput = () => {
+  const onInput = (e: React.FormEvent) => {
     const el = ref.current!;
     let v = readLines(el);
     if (v === null) {
@@ -196,6 +236,18 @@ function LineEditor({ value, onChange, placeholder, tall, onDone }: { value: str
       setSel(el, v.length);
     }
     snapshot(false);
+    const up = capital(e.nativeEvent), s = up ? getSel(el) : null;
+    if (up && s && s.a === s.b) {
+      const i = s.a - 1, ls = v.lastIndexOf("\n", i - 1) + 1;
+      const inCode = (v.slice(0, ls).match(/^\s*```/gm)?.length ?? 0) % 2 === 1;
+      if (i !== capped.current && !inCode && LINE_START.test(v.slice(ls, i))) {
+        capped.current = i;
+        past.current.push({ v, a: s.a, b: s.a }); // undo: back to the letter as typed
+        v = v.slice(0, i) + up + v.slice(s.a);
+        paint(el, v);
+        setSel(el, s.a);
+      }
+    }
     publish(v);
   };
 
@@ -231,6 +283,7 @@ function LineEditor({ value, onChange, placeholder, tall, onDone }: { value: str
       commit(v.slice(0, ls) + out.join("\n") + v.slice(end), na, a === b ? na : Math.max(na, b + total));
     } else if (e.key === "Enter" && !mod) {
       e.preventDefault();
+      capped.current = -1;
       // continue list markers (Shift+Enter: plain new line)
       const line = v.slice(ls, a);
       const m = e.shiftKey ? null : /^(\s*)([-*+]|\d+[.)])(\s+\[[ xX]\])?\s/.exec(line);

@@ -191,6 +191,12 @@ export async function runAgent(req, cfg, emit = () => {}, signal) {
   const refs = new Set();
 
   const card = (id) => byId.get(id);
+  /** what a link end is called: a card's title, or a frame by name */
+  const endName = (id) => {
+    if (card(id)) return card(id).title;
+    const g = (board.groups ?? []).find((x) => x.id === id);
+    return g ? `frame "${g.title || "Group"}"` : id;
+  };
   const line = (n) => `[${n.id}] (${n.kind}) ${n.title || "(untitled)"}${groupOf.has(n.id) ? `  — in "${groupOf.get(n.id)}"` : ""}`;
 
   const BIG = board.nodes.length > 60;
@@ -264,8 +270,8 @@ export async function runAgent(req, cfg, emit = () => {}, signal) {
       const n = card(id);
       if (!n) return { error: `No card with id ${id}.` };
       emit({ text: `Read “${short(n.title || "Untitled", 40)}”` });
-      const out = board.edges.filter((e) => e.from === id).map((e) => `  → ${card(e.to)?.title ?? e.to}${e.label ? ` (${e.label})` : ""} [${e.to}]`);
-      const inn = board.edges.filter((e) => e.to === id).map((e) => `  ← ${card(e.from)?.title ?? e.from}${e.label ? ` (${e.label})` : ""} [${e.from}]`);
+      const out = board.edges.filter((e) => e.from === id).map((e) => `  → ${endName(e.to)}${e.label ? ` (${e.label})` : ""} [${e.to}]`);
+      const inn = board.edges.filter((e) => e.to === id).map((e) => `  ← ${endName(e.from)}${e.label ? ` (${e.label})` : ""} [${e.from}]`);
       return `${line(n)}\n${n.bullets || "(no bullets)"}\nLinks out:\n${out.join("\n") || "  none"}\nLinks in:\n${inn.join("\n") || "  none"}`;
     },
     list_groups() {
