@@ -99,7 +99,7 @@ function LabelEdge(p: EdgeProps) {
               />
             ) : d.del ? (
               <span className="del-edge">
-                <span>Remove link{label ? ` “${shown}”` : ""}?</span>
+                <span>Remove connection{label ? ` “${shown}”` : ""}?</span>
                 <button title="Remove" onClick={(e) => (e.stopPropagation(), resolve(p.id, true))}><Icon name="check" size={12} /></button>
                 <button title="Keep" onClick={(e) => (e.stopPropagation(), resolve(p.id, false))}><Icon name="x" size={12} /></button>
               </span>

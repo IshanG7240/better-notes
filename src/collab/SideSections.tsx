@@ -53,14 +53,14 @@ export function CloudSections({ row, hit, finding }: { row: (b: BoardMeta) => Re
   return (
     <>
       {(!finding || mine.length > 0) && (
-        <Section id="§mine" kind="mine" icon="cloud" title="My boards" count={mine.length} finding={finding} buttons={<button title="New online board" onClick={() => make()}><Icon name="plus" size={14} /></button>}>
+        <Section id="§mine" kind="mine" icon="cloud" title="Cloud" count={mine.length} finding={finding} buttons={<button title="New cloud board" onClick={() => make()}><Icon name="plus" size={14} /></button>}>
           {mine.map(row)}
           {!mine.length && <div className="side-none">None yet</div>}
         </Section>
       )}
       {(!finding || groups.length > 0) && (
-        <Section id="§groups" kind="groups" icon="folder" title="Groups" count={groups.length} finding={finding} buttons={<button title="New group: boards you share with the same people" onClick={() => { if (shut["§groups"]) flip("§groups"); setAdding(""); }}><Icon name="plus" size={14} /></button>}>
-          {adding !== null && <div className="side-in"><input className="bn-edit" autoFocus placeholder="Group name" maxLength={40} value={adding} onChange={(e) => setAdding(e.target.value)} onBlur={() => setAdding(null)} onKeyDown={(e) => { if (e.key === "Enter") void addGroup(adding); if (e.key === "Escape") setAdding(null); e.stopPropagation(); }} /></div>}
+        <Section id="§groups" kind="groups" icon="folder" title="Spaces" count={groups.length} finding={finding} buttons={<button title="New space: boards you share with the same people" onClick={() => { if (shut["§groups"]) flip("§groups"); setAdding(""); }}><Icon name="plus" size={14} /></button>}>
+          {adding !== null && <div className="side-in"><input className="bn-edit" autoFocus placeholder="Space name" maxLength={40} value={adding} onChange={(e) => setAdding(e.target.value)} onBlur={() => setAdding(null)} onKeyDown={(e) => { if (e.key === "Enter") void addGroup(adding); if (e.key === "Escape") setAdding(null); e.stopPropagation(); }} /></div>}
           {groups.map((g) => {
             const list = online.filter((b) => b.cloud!.groupId === g.id);
             const closed = shut[g.id] && !finding;
@@ -68,8 +68,8 @@ export function CloudSections({ row, hit, finding }: { row: (b: BoardMeta) => Re
               <div key={g.id} className="grp" style={{ ["--gc" as string]: colorOf(g.id) }}>
                 <div className="grp-head" onClick={() => flip(g.id)}>
                   <span className={`gch${closed ? "" : " open"}`}><Icon name="chevR" size={13} /></span><span className="gf"><Icon name="folder" size={15} /></span><span className="gn">{g.name}</span>
-                  <button title="People in this group" onClick={(e) => { e.stopPropagation(); useCollab.setState({ share: { group: g.id } }); }}><Icon name="people" size={14} /></button>
-                  {g.role !== "viewer" && <button title="New board in this group" onClick={(e) => { e.stopPropagation(); make(g.id); }}><Icon name="plus" size={14} /></button>}
+                  <button title="People in this space" onClick={(e) => { e.stopPropagation(); useCollab.setState({ share: { group: g.id } }); }}><Icon name="people" size={14} /></button>
+                  {g.role !== "viewer" && <button title="New board in this space" onClick={(e) => { e.stopPropagation(); make(g.id); }}><Icon name="plus" size={14} /></button>}
                   {g.people > 1 && <span className="gp" title={`${g.people} people`}><Icon name="people" size={13} />{g.people}</span>}
                   <span className="gc">{list.length}</span>
                 </div>
@@ -128,7 +128,7 @@ export function CloudRowButtons({ b }: { b: BoardMeta }) {
   return (
     <span className={`cb-row${armed || menu ? " on" : ""}`}>
       <button className="row-ic" title="Share" onClick={(e) => { e.stopPropagation(); useCollab.setState({ share: { board: b.id } }); }}><Icon name="people" size={14} /></button>
-      {c.mine && <button className={`grp-btn row-ic${menu ? " on" : ""}`} title="Move to a group" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setTo(null); setMenu(menu ? null : { x: r.right, y: r.bottom + 4 }); }}><Icon name="folder" size={14} /></button>}
+      {c.mine && <button className={`grp-btn row-ic${menu ? " on" : ""}`} title="Move to a space" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setTo(null); setMenu(menu ? null : { x: r.right, y: r.bottom + 4 }); }}><Icon name="folder" size={14} /></button>}
       {(c.mine || direct) && (
         <button className={`row-ic${armed ? " armed" : ""}`} title={armed ? "Click again" : c.mine ? "Delete for everyone" : "Leave this board"} onClick={arm(() => void (c.mine ? useStore.getState().deleteBoard(b.id) : leave()))}>
           {armed ? <span className="sure">{c.mine ? (c.shared ? "Delete for all?" : "Delete?") : "Leave?"}</span> : <Icon name={c.mine ? "trash" : "x"} size={14} />}
@@ -136,7 +136,7 @@ export function CloudRowButtons({ b }: { b: BoardMeta }) {
       )}
       {menu && createPortal(
         <div className="grp-menu glass" style={{ left: Math.max(8, menu.x - 200), top: Math.min(menu.y, window.innerHeight - 260) }} onClick={(e) => e.stopPropagation()}>
-          <div className="grp-title">Group</div>
+          <div className="grp-title">Space</div>
           {to ? (
             <div className="ask">Everyone in “{to.name}” ({to.people} people) will be able to open this board.
               <div><button className="on" onClick={() => move(to.id)}>Move it</button><button onClick={() => setTo(null)}>Cancel</button></div>
@@ -144,8 +144,8 @@ export function CloudRowButtons({ b }: { b: BoardMeta }) {
           ) : (
             <>
               {groups.filter((g) => g.role !== "viewer").map((g) => <button key={g.id} className={c.groupId === g.id ? "on" : ""} onClick={() => (c.groupId === g.id ? setMenu(null) : g.people > 1 ? setTo(g) : void move(g.id))}><Icon name="folder" size={14} /><span>{g.name}</span>{c.groupId === g.id && <Icon name="check" size={14} />}</button>)}
-              {!groups.length && <div className="side-none">No groups yet</div>}
-              {c.groupId && <button className="mute" onClick={() => move(null)}><Icon name="x" size={14} /><span>Remove from group</span></button>}
+              {!groups.length && <div className="side-none">No spaces yet</div>}
+              {c.groupId && <button className="mute" onClick={() => move(null)}><Icon name="x" size={14} /><span>Remove from space</span></button>}
             </>
           )}
         </div>,

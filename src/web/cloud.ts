@@ -13,7 +13,7 @@ export function cloudConfig(): CloudConfig | null {
   const e = import.meta.env as Record<string, string | undefined>;
   const url = e.VITE_SUPABASE_URL, key = e.VITE_SUPABASE_ANON_KEY, sync = e.VITE_SYNC_URL;
   if (!url || !key) return null;
-  if (!sync) { console.warn("VITE_SYNC_URL is not set: online boards are off."); return null; }
+  if (!sync) { console.warn("VITE_SYNC_URL is not set: cloud boards are off."); return null; }
   return { url, key, sync: sync.replace(/\/$/, ""), site: (e.VITE_SITE_URL ?? "").replace(/\/?$/, "/") };
 }
 
@@ -31,8 +31,10 @@ export interface CloudKit {
 }
 
 const transient = (e: PostgrestError) => !/^(\d|PGRST|P0)/.test(e.code ?? "");
+/** (the database calls a space a group) */
+const inWords = (m: string) => m.replace(/\bgroup\b/g, "space");
 const readable = (e: { message: string; code?: string }) =>
-  transient(e as PostgrestError) ? "Couldn't reach the server. Check your connection and try again." : e.message;
+  transient(e as PostgrestError) ? "Couldn't reach the server. Check your connection and try again." : inWords(e.message);
 const timeout = <T>(p: PromiseLike<T>, ms: number) => Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error("The server didn't answer.")), ms))]);
 
 export function makeCloud(sb: SupabaseClient, user: Pick<User, "id" | "email" | "user_metadata">, cfg: CloudConfig, how: { signIn(): void; signOut(): Promise<void> }): CloudKit {
@@ -108,7 +110,7 @@ export function makeCloud(sb: SupabaseClient, user: Pick<User, "id" | "email" | 
     async create(b, groupId) {
       const row = { id: b.id, name: b.name ?? "", data: b, updated_at: Math.round(b.updatedAt), group_id: groupId ?? null };
       const { error } = await sb.from("boards").insert(row);
-      if (error) throw new Error("Couldn't create the online board: " + readable(error));
+      if (error) throw new Error("Couldn't create the cloud board: " + readable(error));
       const g = cache.groups.find((x) => x.id === groupId);
       cache.boards = [{ id: b.id, name: b.name, updatedAt: row.updated_at, group: g?.name, cloud: { role: "owner", groupId, mine: true, owner: cache.me.username, shared: (g?.people ?? 1) > 1 } }, ...cache.boards];
       keep();
@@ -133,7 +135,7 @@ export function makeCloud(sb: SupabaseClient, user: Pick<User, "id" | "email" | 
         .sort((a, b) => Number(b.role === "owner") - Number(a.role === "owner") || a.username.localeCompare(b.username));
     },
     async waiting(t) { return (await rpc<{ id: string; role: Role; username: string | null; display_name: string | null }[]>("waiting_invites", args(t))).map((r) => ({ id: r.id, role: r.role, username: r.username ?? "", name: r.display_name ?? "" })); },
-    invite: (username, role, t) => rpc<string | null>("invite", { p_username: username, p_role: role, ...args(t) }),
+    invite: async (username, role, t) => { const why = await rpc<string | null>("invite", { p_username: username, p_role: role, ...args(t) }); return why && inWords(why); },
     async invites() {
       return (await rpc<{ id: string; kind: "board" | "group"; name: string; role: Role; username: string | null; display_name: string | null; boards: number }[]>("my_invites"))
         .map((r) => ({ id: r.id, kind: r.kind, name: r.name, role: r.role, from: r.username ?? "", fromName: r.display_name ?? "", boards: r.boards }));
@@ -190,7 +192,7 @@ export function makeCloud(sb: SupabaseClient, user: Pick<User, "id" | "email" | 
     },
     async share(html, boardId) {
       const { data, error } = await sb.from("shares").upsert({ user_id: uid, board_id: boardId, html, updated_at: new Date().toISOString() }, { onConflict: "user_id,board_id" }).select("id").single();
-      if (error) return { ok: false, error: "Couldn't make the link: " + readable(error) };
+      if (error) return { ok: false, error: "Couldn't make the snapshot: " + readable(error) };
       return { ok: true, url: shareUrl(data.id) };
     },
     async shares() {

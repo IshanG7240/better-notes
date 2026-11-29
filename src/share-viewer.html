@@ -117,7 +117,7 @@ const list=document.getElementById("list");
 function buildList(){const cards=D.nodes.filter(n=>n.type==="card"),fr=D.nodes.filter(n=>n.type==="frame");
  const by={};cards.forEach(c=>(by[c.parent||""]??=[]).push(c));let h="";
  const sec=(t,c,cs)=>cs&&cs.length?'<section style="--fc:'+(c||"var(--accent)")+'"><h2>'+esc(t)+"</h2>"+cs.map(n=>'<div class="card" data-id="'+n.id+'" style="--c:'+(KC[n.kind]||KC.note)+'">'+cardHtml(n)+"</div>").join("")+"</section>":"";
- fr.forEach(f=>{h+=sec(f.title||"Group",f.color,by[f.id])});h+=sec(fr.length?"Ungrouped":"Cards","",by[""]);list.innerHTML=h||"<p>This board is empty.</p>"}
+ fr.forEach(f=>{h+=sec(f.title||"Frame",f.color,by[f.id])});h+=sec(fr.length?"Not in a frame":"Cards","",by[""]);list.innerHTML=h||"<p>This board is empty.</p>"}
 buildList();
 document.getElementById("mode").onclick=e=>{document.body.classList.toggle("outline");e.target.classList.toggle("on");e.target.textContent=document.body.classList.contains("outline")?"Canvas":"Outline";if(!document.body.classList.contains("outline"))setTimeout(fit,0)};
 document.getElementById("q").addEventListener("input",e=>{const w=e.target.value.toLowerCase().split(/\s+/).filter(Boolean);

@@ -9,12 +9,12 @@ const ACTIONS: { id: AskAction; label: string; icon: string; tip: string; ph: st
   { id: "ask", label: "Ask", icon: "sparkle", tip: "Chat about the board; it can also change it", ph: "Ask a question, or tell me what to change…" },
   { id: "expand", label: "Expand", icon: "expand", sel: true, tip: "Add child cards under the selected cards", ph: "Optional: what kind of children? (steps, options, examples…)", chips: ["Concrete steps", "Options to compare", "Examples"] },
   { id: "rewrite", label: "Rewrite", icon: "rewrite", sel: true, tip: "Reword the selected cards", ph: "How should I rewrite them? (blank = clearer and shorter)", chips: ["Shorter", "Clearer", "More formal", "Casual", "Fix grammar", "Bullet points"] },
-  { id: "condense", label: "Condense", icon: "merge", tip: "Merge overlapping and fragment cards into fewer, denser ones (selected cards, a selected frame, or the whole board). Links move onto the merged cards; one click undoes it.", ph: "Optional: how hard? (merge only duplicates, about 5 cards…)", chips: ["Only duplicates", "Aggressive"] },
-  { id: "group", label: "Cluster", icon: "canvas", sel: true, tip: "Sort the selected cards (or the whole board) into themed frames without changing them; select a frame to split it into sub-groups", ph: "Optional: how to cluster? (by theme, by owner, by phase…)", chips: ["By theme", "By phase", "By owner"] },
+  { id: "condense", label: "Condense", icon: "merge", tip: "Merge overlapping and fragment cards into fewer, denser ones (selected cards, a selected frame, or the whole board). Connections move onto the merged cards; one click undoes it.", ph: "Optional: how hard? (merge only duplicates, about 5 cards…)", chips: ["Only duplicates", "Aggressive"] },
+  { id: "group", label: "Cluster", icon: "canvas", sel: true, tip: "Sort the selected cards (or the whole board) into themed frames without changing them; select a frame to split it into smaller frames", ph: "Optional: how to cluster? (by theme, by owner, by phase…)", chips: ["By theme", "By phase", "By owner"] },
   { id: "split", label: "Split", icon: "expand", sel: true, tip: "Break the selected cards into smaller single-idea cards", ph: "Optional: how fine? (2 parts, one per bullet…)", chips: ["One idea per card", "Split by bullet"] },
   { id: "risks", label: "Risks", icon: "risk", tip: "What could go wrong?", ph: "Optional: focus area…" },
   { id: "gaps", label: "Gaps", icon: "gap", tip: "What is missing?", ph: "Optional: focus area…" },
-  { id: "connect", label: "Links", icon: "link", tip: "Find missing connections", ph: "Optional: what to connect…" },
+  { id: "connect", label: "Connect", icon: "link", tip: "Find missing connections", ph: "Optional: what to connect…" },
   { id: "dump", label: "From text", icon: "text", tip: "Paste notes or a doc: it becomes sections (frames) of cards in the order of your text", ph: "Paste your notes or document here…" },
   { id: "arrange", label: "Arrange", icon: "organize", tip: "Regroup the board (or 3+ selected cards) into titled sections in reading order. Card text is kept.", ph: "Optional: how to arrange? (by phase, problem → solution…)", chips: ["Problem → solution", "By phase", "By theme"] },
   { id: "doc", label: "Doc", icon: "doc", tip: "Write a document from the board", ph: "What kind? (PRD, summary, outline, email…)", chips: ["PRD", "Summary", "Outline", "Meeting notes"] },
@@ -76,7 +76,7 @@ export default function AskPanel() {
           <div className="ask-empty">
             <Icon name="sparkle" size={28} />
             <h3>What are you thinking about?</h3>
-            <p>{hasKey ? "Ask anything about this board. I read your cards, answer in plain words, and can suggest new cards, links or edits you accept or reject." : "Add your Anthropic API key in Settings to use this."}</p>
+            <p>{hasKey ? "Ask anything about this board. I read your cards, answer in plain words, and can suggest new cards, connections or edits you accept or reject." : "Add your Anthropic API key in Settings to use this."}</p>
             <div className="ask-sug">{SUGGEST.map((t) => <button key={t} onClick={() => send(t)} disabled={!hasKey}>{t}</button>)}</div>
           </div>
         )}
@@ -88,10 +88,10 @@ export default function AskPanel() {
               <div className="ask-meta">
                 {e.added > 0 && <span className="chip-s">+{e.added} card{e.added > 1 ? "s" : ""} {mode === "review" ? "suggested" : "added"}</span>}
                 {e.edited > 0 && <span className="chip-s">✎ {e.edited} edit{e.edited > 1 ? "s" : ""} {mode === "review" ? "suggested" : "applied"}</span>}
-                {e.links > 0 && e.added === 0 && <span className="chip-s">⤳ {e.links} link{e.links > 1 ? "s" : ""} {mode === "review" ? "suggested" : "added"}</span>}
+                {e.links > 0 && e.added === 0 && <span className="chip-s">⤳ {e.links} connection{e.links > 1 ? "s" : ""} {mode === "review" ? "suggested" : "added"}</span>}
                 {(e.removed ?? 0) > 0 && <span className="chip-s del">🗑 {e.removed} removal{e.removed! > 1 ? "s" : ""} suggested</span>}
-                {(e.grouped ?? 0) > 0 && <span className="chip-s">▢ {e.grouped} group{e.grouped! > 1 ? "s" : ""} made</span>}
-                {(e.unlinked ?? 0) > 0 && <span className="chip-s del">✂ {e.unlinked} link removal{e.unlinked! > 1 ? "s" : ""} suggested</span>}
+                {(e.grouped ?? 0) > 0 && <span className="chip-s">▢ {e.grouped} frame{e.grouped! > 1 ? "s" : ""} made</span>}
+                {(e.unlinked ?? 0) > 0 && <span className="chip-s del">✂ {e.unlinked} connection removal{e.unlinked! > 1 ? "s" : ""} suggested</span>}
                 {undo?.entryId === e.id && <button className="chip-s undo" title="Put the board back as it was before this turn" onClick={() => st.undoAsk()}>↩ Undo this turn</button>}
                 {e.steps > 0 && <span className="chip-s dim">{e.steps} lookup{e.steps > 1 ? "s" : ""}</span>}
               </div>
@@ -144,7 +144,7 @@ export default function AskPanel() {
         </div>
         <div className="ask-modes"><span>Changes:</span>
         <div className="ask-mode" title="How the assistant's changes land on the board">
-          {([["review", "Suggest", "Everything it changes arrives as a suggestion you accept or reject."], ["auto", "Apply", "New cards, links and edits are applied right away (undoable). Removals still wait for your OK."], ["full", "Auto", "Everything, including removals, is applied right away. One click undoes the whole turn."]] as const).map(([m, l, t]) => (
+          {([["review", "Suggest", "Everything it changes arrives as a suggestion you accept or reject."], ["auto", "Apply", "New cards, connections and edits are applied right away (undoable). Removals still wait for your OK."], ["full", "Auto", "Everything, including removals, is applied right away. One click undoes the whole turn."]] as const).map(([m, l, t]) => (
             <button key={m} className={mode === m ? "on" : ""} title={t} onClick={() => st.setAgentMode(m)}>{l}</button>
           ))}
         </div>

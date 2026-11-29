@@ -1,6 +1,6 @@
 # Putting Better Notes online
 
-This sets up accounts, online boards that several people edit at once, and the web version. The desktop app and the
+This sets up accounts, cloud boards that several people edit at once, and the web version. The desktop app and the
 browser use the same accounts and boards. Boards live in a Supabase account; edits travel through a small live sync server; AI calls go straight from the browser to Anthropic with each user's own key. Everything below fits in free tiers.
 
 | Piece | Service | Free tier (check current limits) |
@@ -77,7 +77,7 @@ the sync server and Anthropic. If you change one of them, redeploy.
 
 The installers are built by GitHub Actions. Repository → Settings → Secrets and variables → Actions → **Variables** (they
 are public values, not secrets): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_SYNC_URL`, `VITE_SITE_URL` (the
-website, e.g. `https://better-notes.pages.dev`; read-only links point there), `VITE_AUTH_PROVIDERS`. Without them the
+website, e.g. `https://better-notes.pages.dev`; invite links and snapshots point there), `VITE_AUTH_PROVIDERS`. Without them the
 installers have no sign-in and keep everything on the computer. For your own copy run from this folder, put the same
 lines in `.env`.
 

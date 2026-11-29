@@ -282,7 +282,7 @@ ipcMain.handle("share:save", async (e, name, html) => {
   const win = BrowserWindow.fromWebContents(e.sender);
   const base = String(name || "board").replace(/[^\w\- ]+/g, "_").trim() || "board";
   if (process.env.BN_SHARE_TO) { await fs.writeFile(process.env.BN_SHARE_TO, String(html)); return { ok: true, path: process.env.BN_SHARE_TO }; }
-  const r = await dialog.showSaveDialog(win, { title: "Save a read-only copy", defaultPath: path.join(app.getPath("documents"), base + ".html"), filters: [{ name: "Web page", extensions: ["html"] }] });
+  const r = await dialog.showSaveDialog(win, { title: "Save a snapshot", defaultPath: path.join(app.getPath("documents"), base + ".html"), filters: [{ name: "Web page", extensions: ["html"] }] });
   if (r.canceled || !r.filePath) return { ok: true, canceled: true };
   try {
     await fs.writeFile(r.filePath, String(html));

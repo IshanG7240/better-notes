@@ -109,7 +109,7 @@ function TerminalView() {
   return (
     <div className="chat-body" onMouseDown={() => term.current?.focus()}>
       <div className="chat-bar">
-        <button className={`folder-btn${dir ? " has-dir" : ""}`} title={dir ? `Working in ${dir}. Click to pick another folder (starts a fresh session).` : "Pick a folder or repo for Claude to work in (starts a fresh session)"} onClick={pick}>
+        <button className={`folder-btn${dir ? " has-dir" : ""}`} title={dir ? `Working in ${dir}. Click to pick another folder (starts a fresh session).` : "Pick a folder or repo for Claude Code to work in (starts a fresh session)"} onClick={pick}>
           <Icon name="frame" size={13} />
           <span>{dir ? dir.split("/").filter(Boolean).slice(-2).join("/") : "Choose folder…"}</span>
         </button>
@@ -117,7 +117,7 @@ function TerminalView() {
         <div className="spacer" />
         <button
           className="quiet"
-          title="Kill this board's Claude session and start a fresh one"
+          title="Kill this board's Claude Code session and start a fresh one"
           onClick={async () => {
             await api.chat.kill(boardId);
             setNonce((n) => n + 1);
@@ -308,7 +308,7 @@ function ChatView() {
           <textarea
             rows={2}
             value={text}
-            placeholder="Message Claude…  (Enter to send, Shift+Enter for a new line)"
+            placeholder="Message Claude Code…  (Enter to send, Shift+Enter for a new line)"
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               e.stopPropagation();
@@ -337,7 +337,7 @@ export default function ChatPanel() {
   return (
     <div className="chat">
       <div className="chat-head">
-        <span className="chat-title">Claude</span>
+        <span className="chat-title">Claude Code</span>
         <span className="chat-sub">{boardName || "Untitled"}</span>
         <div className="spacer" />
         <span className="seg mini">

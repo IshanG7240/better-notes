@@ -23,7 +23,7 @@ function Join({ token }: { token: string }) {
     else {
       const first = useStore.getState().boards.find((b) => b.cloud?.groupId === i.id);
       if (first) await useStore.getState().openBoard(first.id);
-      else useStore.setState({ note: `You're in the group “${i.name}” now. It's in the sidebar.` });
+      else useStore.setState({ note: `You're in the space “${i.name}” now. It's in the sidebar.` });
     }
   };
   useEffect(() => { cloud.peekLink(token).then((i) => { if (i?.mine) void open(i).catch((e) => setMsg((e as Error).message)); else setInfo(i); }, (e) => setMsg((e as Error).message)); }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -39,7 +39,7 @@ function Join({ token }: { token: string }) {
         {info ? (
           <>
             <h3>Join “{info.name}”</h3>
-            <p className="cb-sub"><b>{who}</b>{info.from && info.fromName ? ` (@${info.from})` : ""} shared this {info.kind}{info.kind === "group" ? ` (${info.boards} board${info.boards === 1 ? "" : "s"})` : ""}. You could {info.role === "editor" ? "edit" : "view"} it, and the people in it would see your name.</p>
+            <p className="cb-sub"><b>{who}</b>{info.from && info.fromName ? ` (@${info.from})` : ""} shared this {info.kind === "group" ? "space" : "board"}{info.kind === "group" ? ` (${info.boards} board${info.boards === 1 ? "" : "s"})` : ""}. You could {info.role === "editor" ? "edit" : "view"} it, and the people in it would see your name.</p>
           </>
         ) : <h3>{info === null ? "This link no longer works" : "Opening the link…"}</h3>}
         {info === null && <p className="cb-sub">Its owner turned it off or deleted what it led to. Ask them for a new one.</p>}

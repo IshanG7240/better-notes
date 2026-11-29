@@ -101,7 +101,7 @@ function CardNode({ id, data, selected, width }: NodeProps<CardNodeT>) {
         <button title="Reset text size" className={data.fs ? "set" : ""} onClick={() => bump(id, "reset")}>{data.fs ? `${Math.round(data.fs * 100)}%` : "Aa"}</button>
         <button title="Bigger text (all selected cards if several)" onClick={() => bump(id, 0.15)}>A+</button>
         <button title={data.pinned ? "Unpin (layout tools may move it)" : "Pin: layout tools will not move this card"} className={data.pinned ? "set" : ""} onClick={() => pin(id)}>{data.pinned ? "Unpin" : "Pin"}</button>
-        <button title="Rewrite with AI (this card, or all selected)" aria-label="Rewrite with AI" onClick={() => openRewrite(id)}><Icon name="rewrite" size={18} /></button>
+        <button title="Rewrite with the assistant (this card, or all selected)" aria-label="Rewrite with the assistant" onClick={() => openRewrite(id)}><Icon name="rewrite" size={18} /></button>
       </div>
       {data.pinned && <span className="pin-badge" title="Pinned: layout tools leave this card where it is"><Icon name="pin" size={13} /></span>}
       <KindPicker id={id} kind={data.kind} />

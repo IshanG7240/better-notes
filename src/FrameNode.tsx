@@ -38,7 +38,7 @@ function FrameNode({ id, data, selected, width }: NodeProps<FrameNodeT>) {
       />
       <AllHandles frame />
       <div className="frame-head" ref={head}>
-        <button className="frame-chev nodrag" title={data.collapsed ? "Expand group" : "Collapse group into one block"} onClick={() => toggle(id)}><Icon name={data.collapsed ? "chevR" : "chev"} size={13} /></button>
+        <button className="frame-chev nodrag" title={data.collapsed ? "Expand frame" : "Collapse frame into one block"} onClick={() => toggle(id)}><Icon name={data.collapsed ? "chevR" : "chev"} size={13} /></button>
         <button className="frame-dot nodrag" title="Change color" onClick={() => upd(id, { color: data.color + 1 })} />
         {editing || data.focus ? (
           <WrapField
@@ -46,7 +46,7 @@ function FrameNode({ id, data, selected, width }: NodeProps<FrameNodeT>) {
             className="frame-title nodrag nopan"
             value={data.title}
             autoFocus
-            placeholder="Group name"
+            placeholder="Frame name"
             onFocus={(e) => { e.target.select(); if (data.focus) upd(id, { focus: false }); setEditing(true); }}
             onText={(v) => upd(id, { title: v })}
             onBlur={() => setEditing(false)}
@@ -55,7 +55,7 @@ function FrameNode({ id, data, selected, width }: NodeProps<FrameNodeT>) {
         ) : (
           // a plain label: click selects the frame, drag moves it, double-click renames it
           <span className={`frame-title frame-label${data.title ? "" : " empty"}`} title="Click to select · drag to move · double-click to rename" onDoubleClick={(e) => { e.stopPropagation(); if (!readOnly()) setEditing(true); }}>
-            {data.title || "Group name"}
+            {data.title || "Frame name"}
           </span>
         )}
         {data.collapsed && <span className="frame-count">{count} card{count === 1 ? "" : "s"}</span>}

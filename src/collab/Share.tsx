@@ -43,12 +43,12 @@ function LocalShare({ id, close }: { id: string; close: () => void }) {
   return (
     <>
       <h3>Share “{name}”</h3>
-      <p className="cb-sub">This board is on this computer only. Put a copy online to work on it with others; the one here stays as it is.</p>
+      <p className="cb-sub">This board is on this computer only. Copy it to the cloud to work on it with others; the one here stays as a backup.</p>
       {signedIn() ? (
         <>
           <label>Where
             <select value={group} onChange={(e) => setGroup(e.target.value)}>
-              <option value="">My boards (only me, until I invite someone)</option>
+              <option value="">Cloud (only me, until I invite someone)</option>
               {groups.map((x) => <option key={x.id} value={x.id}>{x.name}{x.people > 1 ? ` (${x.people} people)` : ""}</option>)}
             </select>
           </label>
@@ -56,13 +56,13 @@ function LocalShare({ id, close }: { id: string; close: () => void }) {
           <button className="primary" disabled={busy} onClick={async () => {
             setBusy(true);
             try { await useStore.getState().putOnline(id, group || undefined); const now = useStore.getState().board.id; if (api.cloud!.has(now)) useCollab.setState({ share: { board: now } }); else close(); } catch (e) { tell(e); } finally { setBusy(false); }
-          }}><Icon name="cloud" size={16} /> {busy ? "Putting it online…" : "Put a copy online"}</button>
+          }}><Icon name="cloud" size={16} /> {busy ? "Copying…" : "Copy to cloud"}</button>
         </>
       ) : (
         <button className="primary" onClick={() => { close(); api.cloud!.signIn(); }}>Sign in to share</button>
       )}
       <div className="cb-or">or</div>
-      <button onClick={() => { close(); void shareBoard(); }}>Save a read-only copy as a web page</button>
+      <button onClick={() => { close(); void shareBoard(); }}>Save a snapshot as a web page</button>
       <button className="quiet" onClick={close}>Close</button>
     </>
   );
@@ -130,13 +130,13 @@ function People({ t, close }: { t: Target; close: () => void }) {
 
   return (
     <>
-      <h3>{isBoard ? "Share" : "Group"} {rename === null ? <>“{name}”{!isBoard && owner && <button className="quiet mini" title="Rename" onClick={() => setRename(name)}><Icon name="rewrite" size={14} /></button>}</> : (
+      <h3>{isBoard ? "Share" : "Space"} {rename === null ? <>“{name}”{!isBoard && owner && <button className="quiet mini" title="Rename" onClick={() => setRename(name)}><Icon name="rewrite" size={14} /></button>}</> : (
         <input className="rename" autoFocus value={rename} maxLength={40} onChange={(e) => setRename(e.target.value)} onBlur={() => setRename(null)} onKeyDown={(e) => {
           if (e.key === "Escape") { e.stopPropagation(); setRename(null); }
           if (e.key === "Enter" && rename.trim() && !isBoard) { const v = rename; setRename(null); void run(async () => { await cloud.renameGroup(t.group, v); await refreshAll(); }); }
         }} />
       )}</h3>
-      {!isBoard && <p className="cb-sub">Everyone here can open every board in this group.</p>}
+      {!isBoard && <p className="cb-sub">Everyone here can open every board in this space.</p>}
       {owner && (
         <form className="inv-row" onSubmit={invite}>
           <span className="un-at"><i>@</i><input autoFocus value={who} placeholder="username" spellCheck={false} autoCapitalize="off" onChange={(e) => setWho(e.target.value.replace(/^@/, ""))} /></span>
@@ -202,20 +202,20 @@ function People({ t, close }: { t: Target; close: () => void }) {
       </div>
       {isBoard && role !== "viewer" && api.account && (
         <div className="cb-link">
-          <span className="nm">Read-only picture</span>
-          <p className="cb-sub">A picture of the board as it is now that anyone with the link can open, without an account.</p>
+          <span className="nm">Snapshot</span>
+          <p className="cb-sub">A frozen copy of the board as it is now. Anyone with its link can look at it, without an account.</p>
           <div className="acct-btns">
             {/* (the page is drawn from the board on screen) */}
-            {useStore.getState().board.id === t.board && <button disabled={busy} onClick={() => run(async () => { await shareBoard(); const s = await api.account!.shares(); setLink(s.find((x) => x.boardId === t.board)?.url ?? null); })}>{link ? "Update and copy link" : "Make a link"}</button>}
-            {link && <button className="quiet" disabled={busy} onClick={() => run(async () => { await api.account!.unshare(t.board); setLink(null); return "The link no longer opens."; })}>Stop sharing</button>}
+            {useStore.getState().board.id === t.board && <button disabled={busy} onClick={() => run(async () => { await shareBoard(); const s = await api.account!.shares(); setLink(s.find((x) => x.boardId === t.board)?.url ?? null); })}>{link ? "Update and copy its link" : "Make a snapshot"}</button>}
+            {link && <button className="quiet" disabled={busy} onClick={() => run(async () => { await api.account!.unshare(t.board); setLink(null); return "Snapshot removed: its link no longer opens."; })}>Remove</button>}
           </div>
         </div>
       )}
       <div className="cb-foot">
         {!owner && (isBoard ? people?.some((p) => p.userId === me.uid && p.via === "board") : true) && (
-          <button className="danger" disabled={busy} onClick={() => setSure({ what: isBoard ? `Leave “${name}”? You'll need a new invite to come back.` : `Leave “${name}”? Boards you own leave the group with you.`, label: "Leave", go: async () => { await cloud.removePerson(me.uid, t); close(); const cur = useStore.getState().board.id; await refreshAll(); if (!cloud.has(cur) && isBoard && cur === t.board) await useStore.getState().leaveBoard(cur); } })}>Leave</button>
+          <button className="danger" disabled={busy} onClick={() => setSure({ what: isBoard ? `Leave “${name}”? You'll need a new invite to come back.` : `Leave “${name}”? Boards you own leave the space with you.`, label: "Leave", go: async () => { await cloud.removePerson(me.uid, t); close(); const cur = useStore.getState().board.id; await refreshAll(); if (!cloud.has(cur) && isBoard && cur === t.board) await useStore.getState().leaveBoard(cur); } })}>Leave</button>
         )}
-        {!isBoard && owner && <button className="danger" disabled={busy} onClick={() => setSure({ what: `Delete the group “${name}”? Its boards stay with their owners; people in the group lose access.`, label: "Delete group", go: async () => { await cloud.deleteGroup(t.group); close(); await refreshAll(); } })}>Delete group</button>}
+        {!isBoard && owner && <button className="danger" disabled={busy} onClick={() => setSure({ what: `Delete the space “${name}”? Its boards stay with their owners; people in the space lose access.`, label: "Delete space", go: async () => { await cloud.deleteGroup(t.group); close(); await refreshAll(); } })}>Delete space</button>}
         <span className="spacer" />
         <button onClick={close}>Done</button>
       </div>

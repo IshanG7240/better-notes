@@ -91,7 +91,7 @@ export default function Toolbar() {
           <span className="edit-tools tb-edit">
           <Btn icon="card" label="Card" tip="Add a card at the cursor (or press N)" onClick={() => st.addRootCard()} />
           <Btn icon="frame" label="Frame" tip="Add an empty frame at the cursor (or press F, or Alt+double-click the canvas)" onClick={() => st.addFrame({ x: 0, y: 0 })} />
-          <Btn icon="group" label="Group" tip="Wrap the selection in a frame · Ctrl+G" disabled={!selBoxes} onClick={() => st.groupSelection()} />
+          <Btn icon="group" label="Frame selection" tip="Put a frame around the selection · Ctrl+G" disabled={!selBoxes} onClick={() => st.groupSelection()} />
           <Sep />
           <Btn
             icon="spread"
@@ -102,7 +102,7 @@ export default function Toolbar() {
           <Btn
             icon="organize"
             label="Line up"
-            hint={{ what: "Space out, plus links read forwards: a linked card sitting before the card it comes from is moved just after it. Frames fit snugly.", keeps: "Your shape: nothing is redrawn as a tree or put in rows. Pinned cards stay put. With something selected: only that (and inside selected frames).", keys: "Ctrl+L" }}
+            hint={{ what: "Space out, plus connections read forwards: a connected card sitting before the card it comes from is moved just after it. Frames fit snugly.", keeps: "Your shape: nothing is redrawn as a tree or put in rows. Pinned cards stay put. With something selected: only that (and inside selected frames).", keys: "Ctrl+L" }}
             onClick={() => st.organizeLayout()}
           />
           <Btn
@@ -123,14 +123,14 @@ export default function Toolbar() {
           <Btn icon="redo" tip="Redo · Ctrl+Y" disabled={!canRedo} onClick={() => st.redo()} />
           <Btn
             icon={lineMode === "off" ? "eyeoff" : "eye"}
-            label={lineMode === "off" ? "Show lines" : "Hide lines"}
+            label={lineMode === "off" ? "Show connections" : "Hide connections"}
             tip={lineMode === "off" ? "Connections hidden — click to show · Ctrl+H" : "Hide all connections · Ctrl+H"}
             on={lineMode === "off"}
             onClick={() => st.toggleLines()}
           />
           <Pop icon="lines" label="View">
             <div className="pop-row"><span>Connections</span>
-              <Seg value={lineMode} onChange={st.setLineMode} opts={[["all", "All", "Show every line"], ["focus", "Focus", "Dim lines not touching the selected / hovered card"], ["selected", "Selected", "Only lines of the selected / hovered card"], ["off", "Off", "Hide all lines"]]} />
+              <Seg value={lineMode} onChange={st.setLineMode} opts={[["all", "All", "Show every connection"], ["focus", "Focus", "Dim connections not touching the selected / hovered card"], ["selected", "Selected", "Only connections of the selected / hovered card"], ["off", "Off", "Hide all connections"]]} />
             </div>
             <div className="pop-row"><span>Line style</span>
               <Seg value={edgeStyle} onChange={st.setEdgeStyle} opts={[["curve", "Curved"], ["step", "Angled"], ["line", "Straight"]]} />
@@ -143,7 +143,7 @@ export default function Toolbar() {
                 <button title="Fit each card's width to its longest line (360–800 px)" onClick={() => st.autoFitWidth()}>Auto-fit</button>
               </span>
             </div>
-            <label className="pop-check"><input type="checkbox" checked={flowLines} onChange={(e) => st.setFlowLines(e.target.checked)} /> Flowing lines (show which way links go)</label>
+            <label className="pop-check"><input type="checkbox" checked={flowLines} onChange={(e) => st.setFlowLines(e.target.checked)} /> Flowing connections (show which way they go)</label>
             <label className="pop-check"><input type="checkbox" checked={labelsOnFocus} onChange={(e) => st.setLabelsOnFocus(e.target.checked)} /> Show labels only for the focused card</label>
             <label className="pop-check"><input type="checkbox" checked={showMap} onChange={(e) => st.setShowMap(e.target.checked)} /> Show minimap</label>
           </Pop>
@@ -152,15 +152,15 @@ export default function Toolbar() {
       )}
       <div className="tb-right">
         <Btn icon="help" tip="Guide: how everything works · ? or F1" onClick={() => st.setModal("help")} />
-        <Btn icon={api.cloud ? "people" : "doc"} label="Share" tip={api.cloud ? "Invite people to this board, or make a read-only page of it" : api.account ? "Make a read-only link to this board that anyone can open (the link is copied)" : "Save a read-only copy as a single web page you can open in any browser or on your phone"} onClick={() => openShare()} />
+        <Btn icon={api.cloud ? "people" : "doc"} label="Share" tip={api.cloud ? "Invite people to this board, or make a snapshot of it" : api.account ? "Make a snapshot of this board that anyone with the link can open (the link is copied)" : "Save a snapshot as a single web page you can open in any browser or on your phone"} onClick={() => openShare()} />
       {ghosts > 0 && (
         <div className="ghostbar">
-          <span>{ghosts} AI suggestion{ghosts > 1 ? "s" : ""}</span>
+          <span>{ghosts} assistant suggestion{ghosts > 1 ? "s" : ""}</span>
           <button className="primary" onClick={() => st.acceptGhosts()}>Accept all</button>
           <button onClick={() => st.rejectGhosts()}>Reject</button>
         </div>
       )}
-      <Btn icon="sparkle" label="Assistant" tip="Open the assistant (chat history stays on this laptop) · Ctrl+J" on={askOpen} onClick={() => st.setAskOpen(!askOpen)} />
+      <Btn icon="sparkle" label="Assistant" tip="Open the assistant (chat history stays on this computer) · Ctrl+J" on={askOpen} onClick={() => st.setAskOpen(!askOpen)} />
       <div className="tb-ask">
         <input
           value={q}

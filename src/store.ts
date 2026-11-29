@@ -87,14 +87,14 @@ const welcome = (): Pick<Board, "nodes" | "edges"> => {
       title: "Welcome",
       kind: "idea",
       bullets:
-        "Right-click the canvas to add a card\nClick text to edit, **markdown** works\n- [ ] try a checkbox\nSelect a card + Tab adds a child\nUse the dock below to run AI actions",
+        "Right-click the canvas to add a card\nClick text to edit, **markdown** works\n- [ ] try a checkbox\nSelect a card + Tab adds a child\nUse the dock below to use the assistant",
     },
   };
   const b: CardNodeT = {
     id: "w2",
     type: "card",
     position: { x: 400, y: 0 },
-    data: { title: "AI suggestions are ghosts", kind: "note", bullets: "Dashed = proposed, not yet yours\nEnter accepts all, Esc rejects all\nOr ✓ / ✕ on a single card" },
+    data: { title: "Assistant suggestions are ghosts", kind: "note", bullets: "Dashed = proposed, not yet yours\nEnter accepts all, Esc rejects all\nOr ✓ / ✕ on a single card" },
   };
   return { nodes: [a, b], edges: [mkEdge("w1", "w2", "try it")] };
 };
@@ -605,7 +605,7 @@ export const useStore = create<State>()((set, get) => ({
     const copy = onlineCopy(b);
     await addAndShow(copy, {}, { cloud: true, groupId });
     noteCopy(id, copy.id);
-    set({ note: "This is the online copy. The one on this computer stays as it was, as a backup." });
+    set({ note: "This is the cloud board. The one on this computer stays as it was, as a backup." });
   },
   async copyOnline(ids, onDone) {
     await get().saveNow();
@@ -1265,12 +1265,12 @@ export const useStore = create<State>()((set, get) => ({
       const targets = rewriteTargets(get().board);
       if (a === "split" && !targets.length) return void set({ error: "Select the cards you want to split." });
       const what = targets.length ? `${targets.length} selected card${targets.length > 1 ? "s" : ""}` : "the whole board";
-      const label = a === "group" ? `Group ${what}` : `Split ${what}`;
-      return get().ask(t ? `${a === "group" ? "Group" : "Split"} ${what}. Guidance: ${t}` : `${a === "group" ? "Group" : "Split"} ${what}.`, { mode: a, guided: !!t, label: t ? `${label} — ${t.length > 60 ? t.slice(0, 59) + "…" : t}` : label, selectedIds: targets.map((x) => x.id) });
+      const label = a === "group" ? `Cluster ${what}` : `Split ${what}`;
+      return get().ask(t ? `${a === "group" ? "Cluster" : "Split"} ${what}. Guidance: ${t}` : `${a === "group" ? "Cluster" : "Split"} ${what}.`, { mode: a, guided: !!t, label: t ? `${label} — ${t.length > 60 ? t.slice(0, 59) + "…" : t}` : label, selectedIds: targets.map((x) => x.id) });
     }
     if (a === "rewrite") {
       const targets = rewriteTargets(get().board);
-      if (!targets.length) return void set({ error: "Select one or more cards (or a group frame) to rewrite." });
+      if (!targets.length) return void set({ error: "Select one or more cards (or a frame) to rewrite." });
       return get().ask(t ? `Rewrite the selected cards: ${t}` : "Rewrite the selected cards for clarity and concision.", { mode: "rewrite", guided: !!t, label: `Rewrite ${targets.length} card${targets.length > 1 ? "s" : ""}${t ? " — " + (t.length > 70 ? t.slice(0, 69) + "…" : t) : ""}`, selectedIds: targets.map((x) => x.id) });
     }
     if (a === "expand" && !rewriteTargets(get().board).length) return void set({ error: "Select one or more cards (or a frame) first, then use Expand." });
@@ -1278,7 +1278,7 @@ export const useStore = create<State>()((set, get) => ({
       expand: ["Expand the selected cards", "Expand the selected cards with child cards."],
       risks: ["Find risks", "What could go wrong here? Add risk cards."],
       gaps: ["Find gaps", "What is missing? Add the gaps as cards."],
-      connect: ["Suggest links", "Suggest missing links between existing cards."],
+      connect: ["Suggest connections", "Suggest missing links between existing cards."],
     };
     const [label, q] = base[a];
     await get().ask(t ? `${q} Extra guidance: ${t}` : q, { mode: a, guided: !!t, label: t ? `${label} — ${t.length > 70 ? t.slice(0, 69) + "…" : t}` : label });

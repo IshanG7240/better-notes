@@ -102,7 +102,7 @@ function Sidebar() {
       {b.cloud && !b.cloud.mine && b.cloud.owner && <span className="bn-own" title={`Owner: @${b.cloud.owner}`}>@{b.cloud.owner}</span>}
       {b.cloud?.shared && b.cloud.mine && <span className="bn-sh" title="Others can open this board"><Icon name="people" size={14} /></span>}
       <span className="bn-ago" title={`Last changed ${new Date(b.updatedAt).toLocaleString()}`}>{ago(b.updatedAt)}</span>
-      {!b.cloud && <span className={`cb-row${menu === b.id || armed === b.id ? " on" : ""}`}><button className="grp-btn row-ic" title="Put this board in a group (the assistant can read other boards of the same group)" onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenuPos({ x: r.right, y: r.bottom + 4 }); setMenu(menu === b.id ? null : b.id); }}><Icon name="folder" size={14} /></button>
+      {!b.cloud && <span className={`cb-row${menu === b.id || armed === b.id ? " on" : ""}`}><button className="grp-btn row-ic" title="Put this board in a space (the assistant can read the other boards of the same space)" onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenuPos({ x: r.right, y: r.bottom + 4 }); setMenu(menu === b.id ? null : b.id); }}><Icon name="folder" size={14} /></button>
       <button
         className={`row-ic${armed === b.id ? " armed" : ""}`}
         title={armed === b.id ? "Click again to delete" : "Delete"}
@@ -117,12 +117,12 @@ function Sidebar() {
       {b.cloud && <CloudRowButtons b={b} />}
       {menu === b.id && createPortal(
         <div className="grp-menu glass" style={{ left: Math.max(8, menuPos.x - 200), top: Math.min(menuPos.y, window.innerHeight - 260) }} onClick={(e) => e.stopPropagation()}>
-          <div className="grp-title">Group</div>
+          <div className="grp-title">Space</div>
           {groupNames.map((g) => <button key={g} className={b.group === g ? "on" : ""} onClick={() => assign(b.id, g)}><Icon name="folder" size={14} /><span>{g}</span>{b.group === g && <Icon name="check" size={14} />}</button>)}
-          {api.cloud && <button className="mute" onClick={() => { setMenu(null); useCollab.setState({ share: { local: b.id } }); }}><Icon name="cloud" size={14} /><span>Put online…</span></button>}
-          {b.group && <button className="mute" onClick={() => assign(b.id, "")}><Icon name="x" size={14} /><span>Remove from group</span></button>}
+          {api.cloud && <button className="mute" onClick={() => { setMenu(null); useCollab.setState({ share: { local: b.id } }); }}><Icon name="cloud" size={14} /><span>Copy to cloud…</span></button>}
+          {b.group && <button className="mute" onClick={() => assign(b.id, "")}><Icon name="x" size={14} /><span>Remove from space</span></button>}
           <input
-            placeholder="New group…"
+            placeholder="New space…"
             value={newGroup}
             onChange={(e) => setNewGroup(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && newGroup.trim()) assign(b.id, newGroup); if (e.key === "Escape") setMenu(null); e.stopPropagation(); }}
@@ -151,13 +151,13 @@ function Sidebar() {
       <div className="side-list">
         <CloudSections row={row} hit={hit} finding={!!find.trim()} />
         {api.cloud && !api.web && api.cloud.me() ? (here.length > 0 || !find) && (
-          <Section id="§here" kind="here" icon="laptop" title="On this computer" count={boards.length} finding={!!find.trim()}>
+          <Section id="§here" kind="here" icon="laptop" title="This computer" count={boards.length} finding={!!find.trim()}>
             {localList()}
-            {!boards.length && !find && <div className="side-none">Nothing that isn't online too</div>}
+            {!boards.length && !find && <div className="side-none">Everything here is in the cloud too</div>}
             {backups.length > 0 && (
               <div className="grp">
-                <div className="grp-head" title="Boards you put online: the copies that stayed here. Changes to them reach nobody." onClick={() => flip("§backups", true)}>
-                  <span className={`gch${(shut["§backups"] ?? true) && !find ? "" : " open"}`}><Icon name="chevR" size={13} /></span><span className="gn">Kept copies</span><span className="gc">{backups.length}</span>
+                <div className="grp-head" title="Boards you copied to the cloud: the copies that stayed here. Changes to them reach nobody." onClick={() => flip("§backups", true)}>
+                  <span className={`gch${(shut["§backups"] ?? true) && !find ? "" : " open"}`}><Icon name="chevR" size={13} /></span><span className="gn">Backups</span><span className="gc">{backups.length}</span>
                 </div>
                 {(!(shut["§backups"] ?? true) || !!find) && backups.map(row)}
               </div>
@@ -183,7 +183,7 @@ function Sidebar() {
             </div>
           );
         })}
-        {groupNames.length > 0 && boards.some((b) => !b.group) && <div className="grp-head plain"><span className="gn">Ungrouped</span></div>}
+        {groupNames.length > 0 && boards.some((b) => !b.group) && <div className="grp-head plain"><span className="gn">No space</span></div>}
         {boards.filter((b) => !b.group).map(row)}
       </>
     );
@@ -200,8 +200,18 @@ function TopBar() {
     })),
   );
   const s = { ...f, board: { name: f.boardName }, settings: { model: f.model } };
+  // too little room (a narrow window, the Claude Code panel, many people): what is also in Settings steps aside, a step at a time
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = bar.current!;
+    const fit = () => { for (const t of ["0", "1", "2", "3"]) { el.dataset.tight = t; if (el.scrollWidth <= el.clientWidth) break; } };
+    const ro = new ResizeObserver(fit), mo = new MutationObserver(fit);
+    ro.observe(el);
+    mo.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => { ro.disconnect(); mo.disconnect(); };
+  }, []);
   return (
-    <header className="topbar glass">
+    <header className="topbar glass" ref={bar}>
       <button className="ghostbtn" title="Toggle boards panel" onClick={() => s.setPanel({ sidebarOpen: !s.sidebarOpen })}><Icon name="menu" size={17} /></button>
       <input className="board-name" value={s.board.name} onChange={(e) => s.rename(e.target.value)} placeholder="Board name" />
       <div className="seg">
@@ -229,7 +239,7 @@ function TopBar() {
         ))}
       </div>
       <button className="ghostbtn iconbtn" onClick={() => s.setModal("settings")} title={`Settings · ${s.settings.model}`}><Icon name="settings" size={22} /></button>
-      {!api.web && <button className={`ghostbtn${s.chatOpen ? " active" : ""}`} onClick={() => s.setPanel({ chatOpen: !s.chatOpen })} title="Claude Code panel">Claude</button>}
+      {!api.web && <button className={`ghostbtn${s.chatOpen ? " active" : ""}`} onClick={() => s.setPanel({ chatOpen: !s.chatOpen })} title="Claude Code panel (uses your Claude login)">Claude Code</button>}
     </header>
   );
 }

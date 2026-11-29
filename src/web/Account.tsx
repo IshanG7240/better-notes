@@ -72,7 +72,7 @@ export function AccountTab() {
         <>
           <div className="set-row">
             <div className="top"><span className="nm">Signed in as {acct.email}</span></div>
-            {left > 0 && <p className="cb-warn">{left} online board{left === 1 ? " has" : "s have"} edits that haven't been sent yet. Signing out now loses them: wait until you are back online.</p>}
+            {left > 0 && <p className="cb-warn">{left} cloud board{left === 1 ? " has" : "s have"} edits that haven't been sent yet. Signing out now loses them: wait until you are back online.</p>}
             <div className="acct-btns"><button disabled={!!busy} onClick={() => run("out", async () => {
               const n = (await import("../live/session")).unsynced();
               if (n && !left) { setLeft(n); return; } // say so first; the second click means it
@@ -83,7 +83,7 @@ export function AccountTab() {
         </>
       ) : api.cloud ? (
         <div className="set-row">
-          <p className="set-sub">Sign in to put boards online and work on them with others. Boards on this computer stay on this computer unless you put one online.</p>
+          <p className="set-sub">Sign in to copy boards to the cloud and work on them with others. Boards on this computer stay here unless you copy one yourself.</p>
           <div className="acct-btns"><button className="primary" onClick={() => { useStore.getState().setModal(null); api.cloud!.signIn(); }}>Sign in</button></div>
         </div>
       ) : (
@@ -101,13 +101,13 @@ export function AccountTab() {
       {acct && api.cloud && !api.web && <BringBoards />}
       {acct && (
         <div className="set-row">
-          <span className="nm">Shared links</span>
-          {shares === null ? <p className="hint">Loading…</p> : shares.length === 0 ? <p className="hint">None. Share → Read-only page makes a link to a board.</p> : (
+          <span className="nm">Snapshots</span>
+          {shares === null ? <p className="hint">Loading…</p> : shares.length === 0 ? <p className="hint">None. Share → Snapshot makes a frozen copy of a board that anyone with its link can open.</p> : (
             <ul className="acct-shares">
               {shares.map((s) => (
                 <li key={s.boardId}>
                   <a href={s.url} target="_blank" rel="noreferrer">{name(s.boardId)}</a>
-                  <button disabled={!!busy} onClick={() => run("unshare", async () => { await acct.unshare(s.boardId); await loadShares(); return "Link removed: it no longer opens."; })}>Stop sharing</button>
+                  <button disabled={!!busy} onClick={() => run("unshare", async () => { await acct.unshare(s.boardId); await loadShares(); return "Snapshot removed: its link no longer opens."; })}>Remove</button>
                 </li>
               ))}
             </ul>
@@ -117,7 +117,7 @@ export function AccountTab() {
       {acct && (
         <div className="set-row">
           <span className="nm">Delete account</span>
-          <p className="hint">Deletes your account and every online board you own, with its chats and shared links, for good{api.web ? ". Download your boards first if you want to keep them" : ". Boards on this computer stay"}. Type DELETE to confirm.</p>
+          <p className="hint">Deletes your account and every cloud board you own, with its chats and snapshots, for good{api.web ? ". Download your boards first if you want to keep them" : ". Boards on this computer stay"}. Type DELETE to confirm.</p>
           {lost.length > 0 && <p className="cb-warn">Other people would lose: {lost.map((b) => b.name || "Untitled").join(", ")}. To keep one for them, hand it over first (Share → the person → Make owner).</p>}
           <div className="acct-btns">
             <input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="DELETE" style={{ width: 120 }} />

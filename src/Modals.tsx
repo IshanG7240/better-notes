@@ -29,7 +29,7 @@ export function UsageChip() {
   ];
   return (
     <div className="usage">
-      <button className="ghostbtn usage-chip" onClick={() => setOpen(!open)} title="AI usage (API credits)">
+      <button className="ghostbtn usage-chip" onClick={() => setOpen(!open)} title="Assistant usage (API credits)">
         <span className="usage-cost">{money(u.total.cost)}</span>
         <span className="usage-sep">·</span>
         <span>{tok(u.total.input + u.total.output)} tok</span>
@@ -53,7 +53,7 @@ export function UsageChip() {
             {u.budget > 0 && (
               <p className="muted small">{money(u.total.cost)} of ${u.budget} credits used · {money(Math.max(0, u.budget - u.total.cost))} left</p>
             )}
-            <p className="muted small">Output includes thinking tokens. Estimates from list prices. The Claude Code chat is not counted here.</p>
+            <p className="muted small">Output includes thinking tokens. Estimates from list prices. Claude Code is not counted here.</p>
           </div>
         </>
       )}
@@ -77,19 +77,19 @@ export function Toasts() {
 const COMMANDS: { id: AskAction | "space" | "organize" | "compact" | "frame" | "aigroup" | "help" | "guide"; label: string; hint: string; icon: string }[] = [
   { id: "dump", label: "Brain dump → board", hint: "paste messy text, get structure", icon: "🧠" },
   { id: "expand", label: "Expand selection", hint: "add children to selected cards", icon: "🌱" },
-  { id: "rewrite", label: "Rewrite selection…", hint: "reword cards with AI", icon: "✎" },
+  { id: "rewrite", label: "Rewrite selection…", hint: "reword cards", icon: "✎" },
   { id: "risks", label: "Find risks (devil's advocate)", hint: "what could go wrong", icon: "⚠️" },
   { id: "gaps", label: "Find gaps", hint: "what's missing / undecided", icon: "🕳️" },
-  { id: "connect", label: "Connect the dots", hint: "suggest links between cards", icon: "🔗" },
-  { id: "group", label: "Group selection into frame", hint: "Ctrl+G", icon: "▢" },
-  { id: "aigroup", label: "AI: cluster into themed frames", hint: "assistant", icon: "▦" },
-  { id: "condense", label: "AI: condense into fewer cards", hint: "assistant", icon: "⇊" },
-  { id: "split", label: "AI: split cards", hint: "assistant", icon: "✂" },
+  { id: "connect", label: "Connect the dots", hint: "suggest connections between cards", icon: "🔗" },
+  { id: "group", label: "Frame selection", hint: "Ctrl+G", icon: "▢" },
+  { id: "aigroup", label: "Assistant: cluster into themed frames", hint: "assistant", icon: "▦" },
+  { id: "condense", label: "Assistant: condense into fewer cards", hint: "assistant", icon: "⇊" },
+  { id: "split", label: "Assistant: split cards", hint: "assistant", icon: "✂" },
   { id: "frame", label: "New empty frame", hint: "", icon: "▢＋" },
   { id: "space", label: "Space out (even gaps, keeps the shape)", hint: "Ctrl+E", icon: "↔" },
-  { id: "organize", label: "Line up (even gaps, links read forwards)", hint: "Ctrl+L", icon: "▦" },
+  { id: "organize", label: "Line up (even gaps, connections read forwards)", hint: "Ctrl+L", icon: "▦" },
   { id: "compact", label: "Pack (rearrange in reading order; selection, else board)", hint: "Ctrl+Shift+L", icon: "▤" },
-  { id: "arrange", label: "AI: arrange into sections", hint: "assistant", icon: "▦" },
+  { id: "arrange", label: "Assistant: arrange into sections", hint: "assistant", icon: "▦" },
   { id: "doc", label: "Board → document", hint: "PRD, docs, outline, summary…", icon: "📄" },
   { id: "help", label: "Help: how everything works", hint: "? or F1", icon: "?" },
   { id: "guide", label: "Open the Getting started board", hint: "hands-on guide", icon: "🧭" },
@@ -126,7 +126,7 @@ export function Palette() {
         <input
           ref={ref}
           value={q}
-          placeholder="Search commands, or tell the AI what to do…"
+          placeholder="Search commands, or tell the assistant what to do…"
           onChange={(e) => (setQ(e.target.value), setI(0))}
           onKeyDown={(e) => {
             if (e.key === "Escape") st.setModal(null);
@@ -201,7 +201,7 @@ export function SettingsModal() {
   const [effort, setEffort] = useState(settings.effort);
   const [budget, setBudget] = useState(String(settings.budget));
   const TABS = [
-    ["ai", "sparkle", "AI & usage"], ["canvas", "canvas", "Canvas"], ["input", "hand", "Touchpad & mouse"], ["look", "type", "Appearance"],
+    ["ai", "sparkle", "Assistant"], ["canvas", "canvas", "Canvas"], ["input", "hand", "Touchpad & mouse"], ["look", "type", "Appearance"],
     ...(api.web || api.cloud ? [["account", "user", api.cloud || api.account ? "Account" : "Your boards"] as const] : []),
   ] as const;
   return (
@@ -217,14 +217,14 @@ export function SettingsModal() {
           <div className="set-body">
             {tab === "ai" && (
               <>
-                <h4>AI & usage</h4>
+                <h4>Assistant</h4>
                 <div className="set-row">
                   <div className="top"><span className="nm">Anthropic API key</span>{settings.hasKey && <span className="ok">● saved</span>}</div>
                   <input type="password" value={key} placeholder={settings.hasKey ? "Leave blank to keep the current key" : "sk-ant-…"} onChange={(e) => setKey(e.target.value)} />
                   {api.web ? (
                     <p className="hint">Stored only in this browser (never in your account) and sent only to Anthropic. Each browser you use needs it once; signing out removes it. Get one at console.anthropic.com.</p>
                   ) : (
-                    <p className="hint">Stored only on this laptop (OS keyring when available). Used by the toolbar's AI actions; the Claude chat panel uses your own Claude login.</p>
+                    <p className="hint">Stored only on this computer (OS keyring when available). Used by the assistant; the Claude Code panel uses your own Claude login.</p>
                   )}
                 </div>
                 <div className="set-row">
@@ -264,8 +264,8 @@ export function SettingsModal() {
               <>
                 <h4>Canvas</h4>
                 <Slider name="Default card width" hint="For cards you haven't resized by hand. Re-organizes the board." val={S.cardDefault} min={300} max={900} step={20} set={S.setCardDefault} fmt={(n) => `${n}px`} />
-                <Slider name="Line opacity" val={S.lineOpacity} min={0.1} max={1} step={0.05} set={S.setLineOpacity} />
-                <Slider name="Dimmed line opacity" hint="Focus mode: lines that don't touch the selected or hovered card." val={S.dimOpacity} min={0} max={0.6} step={0.01} set={S.setDimOpacity} />
+                <Slider name="Connection opacity" val={S.lineOpacity} min={0.1} max={1} step={0.05} set={S.setLineOpacity} />
+                <Slider name="Dimmed connection opacity" hint="Focus mode: connections that don't touch the selected or hovered card." val={S.dimOpacity} min={0} max={0.6} step={0.01} set={S.setDimOpacity} />
               </>
             )}
             {tab === "input" && (
@@ -302,7 +302,7 @@ export function SettingsModal() {
             {tab === "account" && <AccountTab />}
           </div>
           <div className="set-foot">
-            {!settings.hasKey && <span className="set-skip">No key? Everything except the AI works without one.</span>}
+            {!settings.hasKey && <span className="set-skip">No key? Everything except the assistant works without one.</span>}
             <button onClick={() => setModal(null)}>{settings.hasKey ? "Close" : "Skip for now"}</button>
             <button className="primary" onClick={() => saveSettings({ apiKey: key, model, effort, budget: Number(budget) || 0 })}>Save</button>
           </div>
@@ -319,10 +319,10 @@ const HELP: { id: string; icon: string; label: string; body: ReactNode }[] = [
   { id: "basics", icon: "card", label: "Basics", body: (
     <>
       <h4>Basics</h4>
-      <p>A board is an endless canvas. You put your thinking on <b>cards</b>, connect them with <b>links</b> and group them in <b>frames</b>.</p>
+      <p>A board is an endless canvas. You put your thinking on <b>cards</b>, join them with <b>connections</b> and put them in <b>frames</b>.</p>
       <ul>
         <li><b>New card:</b> double-click empty canvas, or press <K k="N" />. With the mouse in a frame, or something in a frame selected, <K k="N" /> and <K k="F" /> add the new card or frame to that frame. Right-click the canvas for more.</li>
-        <li><b>Child card:</b> select a card and press <K k="Tab" />. It is linked to its parent.</li>
+        <li><b>Child card:</b> select a card and press <K k="Tab" />. It is connected to its parent.</li>
         <li><b>Edit:</b> click a card's title or its notes. <K k="Esc" /> when done.</li>
         <li><b>Move around:</b> drag empty canvas to pan; scroll or pinch to zoom; <b>Fit</b> shows everything.</li>
         <li><b>Select several:</b> <K k="Shift" /> + drag on empty canvas (or double-click and drag).</li>
@@ -335,7 +335,7 @@ const HELP: { id: string; icon: string; label: string; body: ReactNode }[] = [
     <>
       <h4>Cards & notes</h4>
       <ul>
-        <li>Notes are plain text: one point per line. <b>**bold**</b>, <i>*italic*</i> and <code>`code`</code> work, and web links become clickable.</li>
+        <li>Notes are plain text: one point per line. <b>**bold**</b>, <i>*italic*</i> and <code>`code`</code> work, and web addresses become clickable links.</li>
         <li><code>- [ ]</code> at the start of a line makes a checkbox; click it on the card to tick it.</li>
         <li><K k="Tab" /> / <K k="Shift+Tab" /> while writing nests or un-nests the current point (or every selected line).</li>
         <li><K k="Enter" /> continues a list; <K k="Enter" /> on an empty point ends it. <K k="Shift+Enter" /> is a plain new line.</li>
@@ -344,13 +344,13 @@ const HELP: { id: string; icon: string; label: string; body: ReactNode }[] = [
       </ul>
     </>
   ) },
-  { id: "links", icon: "link", label: "Links & frames", body: (
+  { id: "links", icon: "link", label: "Connections & frames", body: (
     <>
-      <h4>Links & frames</h4>
+      <h4>Connections & frames</h4>
       <ul>
-        <li><b>Link:</b> hover a card or frame, drag from one of the dots on its edge and drop anywhere on another card or frame.</li>
-        <li><b>Label a link:</b> double-click it. Click a link to choose its type: leads to, part of, supports, contradicts, risk for.</li>
-        <li><K k="Ctrl+H" /> hides lines; <b>View</b> in the toolbar has more line options.</li>
+        <li><b>Connect:</b> hover a card or frame, drag from one of the dots on its edge and drop anywhere on another card or frame.</li>
+        <li><b>Label a connection:</b> double-click it. Click a connection to choose its type: leads to, part of, supports, contradicts, risk for.</li>
+        <li><K k="Ctrl+H" /> hides connections; <b>View</b> in the toolbar has more options for them.</li>
         <li><b>Frame:</b> select cards and press <K k="Ctrl+G" />, or <b>Alt+double-click</b> the canvas (or press <K k="F" />, or click <b>Frame</b>) for an empty one. Click anywhere in a frame to select it, drag it from any empty spot to move it with everything inside, double-click the title to rename it.</li>
         <li><b>Drop a card into a frame:</b> the frame under your mouse pointer lights up; let go and the card lands inside it, next to what is already there (it never lands on top of another card), the frame grows sideways or down to keep a screen-like shape, and nearby cards step aside. Let go outside every frame and the card moves out. A selection box started outside a frame also selects the frame.</li>
         <li><b>Resize a frame:</b> select it and drag its edges or corners. Dragging cards in only grows it; Space out, Line up and Pack trim it snugly again (Pack and Arrange first fill it in as many columns as fit).</li>
@@ -361,22 +361,22 @@ const HELP: { id: string; icon: string; label: string; body: ReactNode }[] = [
   { id: "layout", icon: "spread", label: "Tidying up", body: (
     <>
       <h4>Tidying up</h4>
-      <p>Three layout tools, gentlest first. Frames always fit their cards afterwards, and pinned cards never move. Every tool (and every AI action) works the same way: <b>with something selected</b>, only on the selected cards and frames (and everything inside selected frames); <b>with nothing selected</b>, on the whole board. If something is left out, a note says what and why.</p>
+      <p>Three layout tools, gentlest first. Frames always fit their cards afterwards, and pinned cards never move. Every tool (and every assistant action) works the same way: <b>with something selected</b>, only on the selected cards and frames (and everything inside selected frames); <b>with nothing selected</b>, on the whole board. If something is left out, a note says what and why.</p>
       <ul>
         <li><b>Space out</b> <K k="Ctrl+E" />: evens out the gaps between neighbouring cards and frames (side by side, above each other or diagonal), keeping their order and shape.</li>
-        <li><b>Line up</b> <K k="Ctrl+L" />: Space out, plus links read forwards: a linked card sitting before the card it comes from moves just after it. Nothing is redrawn as a tree.</li>
+        <li><b>Line up</b> <K k="Ctrl+L" />: Space out, plus connections read forwards: a connected card sitting before the card it comes from moves just after it. Nothing is redrawn as a tree.</li>
         <li><b>Pack</b> <K k="Ctrl+Shift+L" />: rearranges everything in the order you read it (top to bottom, left to right), in neat columns.</li>
         <li><b>Undo:</b> <K k="Ctrl+Z" />, redo <K k="Ctrl+Shift+Z" /> or <K k="Ctrl+Y" />. Each board keeps its own history while the app is open.</li>
       </ul>
     </>
   ) },
-  { id: "ai", icon: "sparkle", label: "AI assistant", body: (
+  { id: "ai", icon: "sparkle", label: "Assistant", body: (
     <>
-      <h4>AI assistant (optional)</h4>
-      <p>Needs your own Anthropic API key (⚙ Settings → AI &amp; usage). Everything else works without it. You pay Anthropic only for what you use; the running cost shows in the top bar.</p>
+      <h4>Assistant (optional)</h4>
+      <p>Needs your own Anthropic API key (⚙ Settings → Assistant). Everything else works without it. You pay Anthropic only for what you use; the running cost shows in the top bar.</p>
       <ul>
         <li><b>Ask:</b> type in the box at the top right, or open the panel with <K k="Ctrl+J" />. Select cards first to focus it on them.</li>
-        <li><b>Buttons</b> in the panel do common jobs: <b>Expand</b> (child cards), <b>Arrange</b> (frames in reading order), <b>Cluster</b>, <b>Split</b>, <b>Condense</b>, <b>Rewrite</b>, <b>Risks</b>, <b>Gaps</b>, <b>Links</b>, <b>From text</b> (paste notes, get cards) and <b>Doc</b> (write a document).</li>
+        <li><b>Buttons</b> in the panel do common jobs: <b>Expand</b> (child cards), <b>Arrange</b> (frames in reading order), <b>Cluster</b>, <b>Split</b>, <b>Condense</b>, <b>Rewrite</b>, <b>Risks</b>, <b>Gaps</b>, <b>Connect</b>, <b>From text</b> (paste notes, get cards) and <b>Doc</b> (write a document).</li>
         <li><b>Give instructions:</b> type in the box first, then click a button, e.g. Expand + "focus on costs, put them in a frame", or Arrange + "only the selected cards".</li>
         <li><b>Suggest / Apply / Auto</b> (bottom of the panel): Suggest shows changes dashed until you accept (<K k="Enter" />) or reject (<K k="Esc" />); Apply makes them right away (removals still ask); Auto does removals too.</li>
         <li><b>Undo this turn</b> under an answer reverts everything that answer did.</li>
@@ -391,8 +391,8 @@ const HELP: { id: string; icon: string; label: string; body: ReactNode }[] = [
           {([
             ["Double-click canvas / N", "New card"], ["Alt+double-click / F", "New frame"], ["Tab", "Child card of the selected card"], ["1–5", "Card type: idea, question, risk, task, note"],
             ["Delete", "Delete selection"], ["Ctrl+Z / Ctrl+Shift+Z", "Undo / redo"], ["Ctrl+G", "Frame around the selection"],
-            ["Ctrl+E", "Space out"], ["Ctrl+L", "Line up"], ["Ctrl+Shift+L", "Pack"], ["Ctrl+H", "Hide / show lines"],
-            ["Ctrl+F", "Search"], ["Ctrl+K", "Command palette"], ["Ctrl+J", "Assistant"], ["Enter / Esc", "Accept / reject AI suggestions"],
+            ["Ctrl+E", "Space out"], ["Ctrl+L", "Line up"], ["Ctrl+Shift+L", "Pack"], ["Ctrl+H", "Hide / show connections"],
+            ["Ctrl+F", "Search"], ["Ctrl+K", "Command palette"], ["Ctrl+J", "Assistant"], ["Enter / Esc", "Accept / reject assistant suggestions"],
             ["F2", "Rename board"], ["Ctrl + / − / 0", "Zoom the whole app"], ["? or F1", "This guide"],
           ] as const).map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
         </tbody>
@@ -404,10 +404,10 @@ const HELP: { id: string; icon: string; label: string; body: ReactNode }[] = [
     <>
       <h4>Your data</h4>
       <ul>
-        <li>{api.cloud ? (api.web ? "Boards are saved automatically to your account." : "Boards are saved automatically, on this computer. Only boards you put online leave it.") : "Boards are saved automatically, only on this computer."} If you use the AI, the relevant cards go to Anthropic.</li>
-        {api.cloud && <li><b>Working together:</b> <b>Share</b> invites people by @username to edit or view an online board; <b>Groups</b> (sidebar) share many boards with the same people. Click a picture in the top bar to follow someone. Undo takes back only your own changes; assistant suggestions stay private until you accept them.</li>}
+        <li>{api.cloud ? (api.web ? "Boards are saved automatically to your account." : "Boards are saved automatically, on this computer. Only boards you copy to the cloud leave it.") : "Boards are saved automatically, only on this computer."} If you use the assistant, the relevant cards go to Anthropic.</li>
+        {api.cloud && <li><b>Working together:</b> <b>Share</b> invites people by @username to edit or view a cloud board, or makes an invite link; <b>Spaces</b> (sidebar) share many boards with the same people. Click a picture in the top bar to follow someone. Undo takes back only your own changes; assistant suggestions stay private until you accept them.</li>}
         <li>Older versions of each board are kept for about a day.</li>
-        <li><b>Share</b> saves a read-only copy as a single web page you can send to anyone or open on your phone.</li>
+        <li><b>Snapshot</b> (in <b>Share</b>): a frozen copy of a board as a web page, to send to anyone or open on your phone.</li>
         <li>Data folder: <code>%APPDATA%\better-notes</code> on Windows, <code>~/.config/better-notes</code> on Linux, <code>~/Library/Application Support/better-notes</code> on macOS.</li>
       </ul>
     </>

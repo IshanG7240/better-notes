@@ -1,9 +1,9 @@
 ## What's new in 0.2.0
 
-- **Work together:** sign in (sidebar), choose a username, put a board online and invite people with **Share**. Everyone sees edits and cursors live, on Linux, Windows, macOS and in the browser.
-- **Groups:** boards for a team, with people who can edit or only view.
+- **Work together:** sign in (sidebar), choose a username, copy a board to the cloud and invite people with **Share**. Everyone sees edits and cursors live, on Linux, Windows, macOS and in the browser.
+- **Spaces:** boards for a team, with people who can edit or only view.
 - **Works offline too:** edits are kept on your device and merged when you're back online.
-- Boards on your computer stay on your computer unless you put one online yourself.
+- Boards on your computer stay on your computer unless you copy one to the cloud yourself.
 
 ## What's new in 0.1.5
 

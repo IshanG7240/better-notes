@@ -13,7 +13,7 @@ export async function ensureApi(root: HTMLElement): Promise<void> {
       try {
         const { desktopApi } = await import("./web/hybrid");
         setApi(await desktopApi(api, cloud));
-      } catch (e) { console.error("online boards are unavailable:", e); } // never in the way of the boards on this computer
+      } catch (e) { console.error("cloud boards are unavailable:", e); } // never in the way of the boards on this computer
     }
     return;
   }

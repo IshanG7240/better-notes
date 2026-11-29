@@ -156,7 +156,7 @@ export function frameChain(id: string, pm: Map<string, string>, byId: Map<string
   const out: string[] = [];
   let p = pm.get(id);
   while (p) {
-    out.unshift(byId.get(p)?.data.title || "Group");
+    out.unshift(byId.get(p)?.data.title || "Frame");
     p = pm.get(p);
   }
   return out;

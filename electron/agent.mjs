@@ -8,6 +8,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 const SYSTEM = `You are the assistant inside a personal thinking canvas (a graph of small note cards joined by labelled links, grouped into frames).
 The user asks you about their board. Be a sharp, direct thinking partner.
+When you write to the user, call the links between cards "connections" (a "link" is a web address to them).
 
 How to work:
 - ANSWER the question in plain prose first. Short, concrete, grounded in what is actually on the board. Refer to cards by their exact title in **bold**. No filler, no restating the question.
@@ -134,12 +135,12 @@ const AUTONOMY = {
 };
 
 const MODES = {
-  group: `TASK (button "Group"): Cluster the SELECTED cards (the whole board if none are selected) into meaningful themed groups with propose_group. Read the cards first (get_card on the unclear ones). Aim for 2-6 groups of 2+ cards each, titled in 2-5 words; leave a card ungrouped if it does not fit anywhere. If the selection is already one frame, split it into finer sub-groups. Do not change card text.`,
+  group: `TASK (button "Cluster"): Cluster the SELECTED cards (the whole board if none are selected) into meaningful themed groups with propose_group. Read the cards first (get_card on the unclear ones). Aim for 2-6 groups of 2+ cards each, titled in 2-5 words; leave a card ungrouped if it does not fit anywhere. If the selection is already one frame, split it into finer sub-groups. Do not change card text.`,
   split: `TASK (button "Split"): Split each SELECTED card that mixes several distinct ideas into smaller, single-idea cards. For each such card: propose_edit it so it keeps only its first/main idea (and a tighter title), then propose_cards for the other ideas, each linked back to the original card with a short label like "part of" or "from". Leave cards that are already focused alone, and say which. Keep every fact; do not invent content. Do NOT delete the original.`,
   expand: `TASK (button "Expand"): For each SELECTED card, stage 2-6 child cards with propose_cards that deepen it: sub-points, concrete steps, examples, options or sub-components, whichever fits. Link each child from its parent. Search first so you do not repeat what is already on the board. If the user gave extra guidance (a focus, how many cards, put them in a frame, and so on), follow it over these defaults; to frame the new cards, call propose_group with their refs (and the parent card's id if it belongs in the frame). Then reply with 1-2 sentences saying what you added. If nothing is selected, say so and stage nothing.`,
   risks: `TASK (button "Risks"): Act as a sharp devil's advocate on the SELECTED cards (the whole board if nothing is selected). Stage "risk" cards (propose_cards) for what could fail, hidden assumptions and edge cases. Each risk names the failure and has one bullet with a mitigation. Link each to the card it threatens with a label like "threatens". Then reply with 2-3 sentences: which risk worries you most and why.`,
   gaps: `TASK (button "Gaps"): Find what is MISSING from the SELECTED cards (the whole board if nothing is selected): unanswered questions, undefined decisions, missing steps, unclear owners or metrics. Stage them with propose_cards as "question" cards (or "task" when the next action is obvious), linked to the relevant cards. Then reply with 2-3 sentences naming the most important gap.`,
-  connect: `TASK (button "Links"): Look ONLY for missing relationships between EXISTING cards. Read the cards that look related (get_card) and stage links with propose_links where a genuine dependency, contradiction, sequence or shared theme exists and no link is there yet. Label each link with its reason in 1-3 words. Be selective: only strong, non-obvious links. Do not create cards. Reply with 1-2 sentences.`,
+  connect: `TASK (button "Connect"): Look ONLY for missing relationships between EXISTING cards. Read the cards that look related (get_card) and stage links with propose_links where a genuine dependency, contradiction, sequence or shared theme exists and no link is there yet. Label each link with its reason in 1-3 words. Be selective: only strong, non-obvious links. Do not create cards. Reply with 1-2 sentences.`,
   dump: `TASK (button "From text"): The user pasted messy text (below). Turn it into cards. Find the real themes, make one card per distinct point or cluster, and link them with meaningful relationships (cause, dependency, sequence, part-of). Aim for 6-25 cards depending on size; you may call propose_cards several times. Preserve the user's own wording and facts; do not invent content. Open questions become "question" cards, concrete to-dos become "task" cards. Link to existing board cards where the text clearly relates. Then reply with 1-2 sentences.`,
   rewrite: `TASK (button "Rewrite"): Rewrite ONLY the SELECTED cards according to the instruction, using propose_edit once per card (exact id). Keep the meaning and every fact unless the instruction says otherwise; do not invent facts. Title max 8 words; bullets stay terse fragments unless the instruction asks for more detail. Light markdown (**bold**, \`code\`, '- [ ]' task prefix) is fine. Do not add or remove cards. Reply with one sentence.`,
   doc: `TASK (button "Doc"): Write a clean, well-structured Markdown document from the board (only the SELECTED cards and what they directly connect to, if any are selected). Cards are the content; links give the structure (order, dependency, hierarchy). Group related cards under headings, use bullets and short paragraphs, keep the user's wording and facts, put open questions and risks in their own sections, and do not invent facts. Read cards with get_card as needed. Do NOT stage any changes. Your final message must be ONLY the Markdown document, with no preamble.`,
@@ -165,12 +166,12 @@ function markCache(messages) {
 const GROUP_TOOLS = [
   {
     name: "search_group",
-    description: "Search the cards of the OTHER boards in this board's group (read-only). Returns up to 12 matches as {boardId/cardId} with the board name.",
+    description: "Search the cards of the OTHER boards in this board's space (read-only). Returns up to 12 matches as {boardId/cardId} with the board name.",
     input_schema: { type: "object", properties: { query: { type: "string", description: "Words to look for." } }, required: ["query"] },
   },
   {
     name: "read_group_card",
-    description: "Read one card from another board in the group, with its links.",
+    description: "Read one card from another board in the space, with its links.",
     input_schema: { type: "object", properties: { board: { type: "string", description: "boardId from search_group." }, id: { type: "string", description: "cardId from search_group." } }, required: ["board", "id"] },
   },
 ];
@@ -224,7 +225,7 @@ export async function runAgent(req, cfg, emit = () => {}, signal) {
   // other boards in this board's group (read-only)
   const sibs = new Map(siblings.map((b) => [b.id, b]));
   const sibNote = siblings.length
-    ? `\n\nBOARD GROUP "${groupName}": this board belongs to a group with ${siblings.length} other board(s), read-only to you: ${siblings.map((b) => `"${b.name}" (${b.nodes.length} cards)`).join("; ")}. Use search_group / read_group_card when the question could draw on them (related notes, prior decisions, overlap). Cite the board name and the card title (in bold) when you use something from it; never show raw ids to the user. Never propose changes to them; to reuse an idea, propose a NEW card on the current board that says where it came from.`
+    ? `\n\nSPACE "${groupName}": this board belongs to a space (a set of boards) with ${siblings.length} other board(s), read-only to you: ${siblings.map((b) => `"${b.name}" (${b.nodes.length} cards)`).join("; ")}. Use search_group / read_group_card when the question could draw on them (related notes, prior decisions, overlap). Cite the board name and the card title (in bold) when you use something from it; never show raw ids to the user. Never propose changes to them; to reuse an idea, propose a NEW card on the current board that says where it came from.`
     : "";
   const tools = {
     search_group({ query }) {
@@ -237,8 +238,8 @@ export async function runAgent(req, cfg, emit = () => {}, signal) {
       }
       hits.sort((a, b) => b.score - a.score);
       const top = hits.slice(0, 12);
-      emit({ text: `Searched the group for “${short(query, 40)}” — ${top.length} match${top.length === 1 ? "" : "es"}` });
-      if (!top.length) return "No cards in the other boards of this group match.";
+      emit({ text: `Searched the space for “${short(query, 40)}” — ${top.length} match${top.length === 1 ? "" : "es"}` });
+      if (!top.length) return "No cards in the other boards of this space match.";
       return top.map(({ b, n }) => `{${b.id}/${n.id}} "${b.name}" › (${n.kind}) ${n.title || "(untitled)"}\n   ${short(n.bullets.replace(/\n+/g, " · "), 160)}`).join("\n");
     },
     read_group_card({ board: bid, id }) {
@@ -275,7 +276,7 @@ export async function runAgent(req, cfg, emit = () => {}, signal) {
       return `${line(n)}\n${n.bullets || "(no bullets)"}\nLinks out:\n${out.join("\n") || "  none"}\nLinks in:\n${inn.join("\n") || "  none"}`;
     },
     list_groups() {
-      emit({ text: "Looked at the groups" });
+      emit({ text: "Looked at the frames" });
       if (!board.groups?.length) return "There are no groups (frames) on this board.";
       return board.groups.map((g) => `"${g.title || "Group"}": ${g.members.map((m) => card(m)?.title || m).join("; ")}`).join("\n");
     },
@@ -330,7 +331,7 @@ export async function runAgent(req, cfg, emit = () => {}, signal) {
         staged.unlinks.push({ from: l.from, to: l.to });
         ok++;
       }
-      if (ok) emit({ text: `Removing ${ok} link${ok === 1 ? "" : "s"}`, apply: { unlinks: staged.unlinks.slice(-ok) } });
+      if (ok) emit({ text: `Removing ${ok} connection${ok === 1 ? "" : "s"}`, apply: { unlinks: staged.unlinks.slice(-ok) } });
       return errors.length ? { error: `No such link(s): ${errors.join(", ")}`, accepted: ok } : `Staged ${ok} link removal(s).`;
     },
     propose_group({ groups }) {
@@ -356,7 +357,7 @@ export async function runAgent(req, cfg, emit = () => {}, signal) {
         staged.edges.push({ from: l.from, to: l.to, label: l.label ?? "", type: l.type });
         ok++;
       }
-      if (ok) emit({ text: `Linking ${ok} pair${ok === 1 ? "" : "s"} of cards`, apply: { edges: staged.edges.slice(-ok) } });
+      if (ok) emit({ text: `Connecting ${ok} pair${ok === 1 ? "" : "s"} of cards`, apply: { edges: staged.edges.slice(-ok) } });
       return errors.length ? { error: `Unknown or invalid: ${errors.join(", ")}`, accepted: ok } : `Staged ${ok} link(s).`;
     },
   };

@@ -32,8 +32,8 @@ export function LiveBar() {
     return (
       <div className="livebar">
         {online
-          ? <button className="chip link warn" title="Changes made here stay on this computer. The online copy is the one that syncs." onClick={() => void useStore.getState().openBoard(online)}>Not synced · <b>Open online</b></button>
-          : <button className="chip link none" title="Only on this computer. Click to put it online." onClick={() => useCollab.setState({ share: { local: here } })}>On this computer</button>}
+          ? <button className="chip link warn" title="Changes made here stay on this computer. The cloud board is the one that syncs." onClick={() => void useStore.getState().openBoard(online)}>Backup · <b>Open cloud board</b></button>
+          : <button className="chip link none" title="Only you, and only here. Click to copy it to the cloud." onClick={() => useCollab.setState({ share: { local: here } })}>This computer only</button>}
       </div>
     );
   }
@@ -76,7 +76,7 @@ export function InviteBell() {
             <div className="grp-title">Invites</div>
             {invites.map((i) => (
               <div key={i.id} className="inv">
-                <p><b>{i.fromName || (i.from ? "@" + i.from : "Someone")}</b>{i.from && i.fromName ? ` (@${i.from})` : ""} invites you to the {i.kind} <b>“{i.name}”</b>{i.kind === "group" ? ` (${i.boards} board${i.boards === 1 ? "" : "s"})` : ""}. You could {i.role === "editor" ? "edit" : "view"} it.</p>
+                <p><b>{i.fromName || (i.from ? "@" + i.from : "Someone")}</b>{i.from && i.fromName ? ` (@${i.from})` : ""} invites you to the {i.kind === "group" ? "space" : "board"} <b>“{i.name}”</b>{i.kind === "group" ? ` (${i.boards} board${i.boards === 1 ? "" : "s"})` : ""}. You could {i.role === "editor" ? "edit" : "view"} it.</p>
                 <div className="acct-btns"><button className="primary" onClick={() => answer(i.id, true)}>Accept</button><button onClick={() => answer(i.id, false)}>Decline</button></div>
               </div>
             ))}

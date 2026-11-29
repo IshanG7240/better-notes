@@ -8,7 +8,7 @@ type C = [Kind, string, string[]];
 const SECTIONS: [string, C[]][] = [
   ["1 · Start here", [
     ["note", "Welcome to Better Notes", [
-      "An endless canvas for thinking: cards, links and frames",
+      "An endless canvas for thinking: cards, connections and frames",
       "Go through the frames left to right and try each thing",
       "- [ ] Tick the boxes as you go (click them)",
       "Press **?** any time for the full guide; delete this board when you're done",
@@ -22,14 +22,14 @@ const SECTIONS: [string, C[]][] = [
     ["task", "Make a card", [
       "- [ ] Double-click empty canvas (or press N)",
       "- [ ] Type a title, then click below it to write notes",
-      "- [ ] Select a card and press Tab: a linked child card",
+      "- [ ] Select a card and press Tab: a connected child card",
       "- [ ] Select a card and press Delete to remove it",
     ]],
   ]],
   ["2 · Writing notes", [
     ["idea", "Notes are plain text with a little markdown", [
       "Click the notes of a card to edit them; Esc when done",
-      "**bold**, *italic* and `code` work; web links become clickable",
+      "**bold**, *italic* and `code` work; web addresses become clickable links",
       "- [ ] a line starting with \"- [ ]\" is a checkbox",
     ]],
     ["task", "Try nesting points", [
@@ -45,16 +45,16 @@ const SECTIONS: [string, C[]][] = [
       "- [ ] Make this card a risk: select it and press 3",
     ]],
   ]],
-  ["3 · Links and frames", [
-    ["idea", "Link this card…", [
+  ["3 · Connections and frames", [
+    ["idea", "Connect this card…", [
       "- [ ] Hover this card to see dots on its edges",
       "- [ ] Drag from a dot and drop anywhere on the card below",
-      "Frames have dots too: link cards and frames in any combination",
-      "Double-click a link to label it; click it to pick a type (leads to, part of, supports…)",
+      "Frames have dots too: connect cards and frames in any combination",
+      "Double-click a connection to label it; click it to pick a type (leads to, part of, supports…)",
     ]],
     ["idea", "…to this one", [
-      "Links show how ideas connect",
-      "Ctrl+H hides lines when the board gets busy",
+      "Connections show how ideas relate",
+      "Ctrl+H hides connections when the board gets busy",
     ]],
     ["task", "Put cards in a frame", [
       "- [ ] Shift+drag on empty canvas to select several cards",
@@ -69,7 +69,7 @@ const SECTIONS: [string, C[]][] = [
   ["4 · Tidying up", [
     ["note", "Three layout tools, gentlest first", [
       "**Space out** (Ctrl+E): makes the gaps between things even, keeping their shape",
-      "**Line up** (Ctrl+L): the same, and links read forwards",
+      "**Line up** (Ctrl+L): the same, and connections read forwards",
       "**Pack** (Ctrl+Shift+L): rearranges everything in reading order",
       "Frames always fit their cards afterwards",
     ]],
@@ -83,9 +83,9 @@ const SECTIONS: [string, C[]][] = [
       "Older versions of each board are kept for about a day",
     ]],
   ]],
-  ["5 · AI assistant (optional)", [
-    ["note", "Turn on the AI", [
-      "Needs your own Anthropic API key: ⚙ Settings → AI & usage",
+  ["5 · Assistant (optional)", [
+    ["note", "Turn on the assistant", [
+      "Needs your own Anthropic API key: ⚙ Settings → Assistant",
       "Everything else works without it",
       "You pay Anthropic only for what you use; the cost shows in the top bar",
     ]],
@@ -97,7 +97,7 @@ const SECTIONS: [string, C[]][] = [
     ["idea", "Buttons for common jobs", [
       "**Expand**: child cards for the selected cards",
       "**Arrange**: sort cards into frames in reading order",
-      "**Cluster**, **Split**, **Condense**, **Rewrite**, **Risks**, **Gaps**, **Links**",
+      "**Cluster**, **Split**, **Condense**, **Rewrite**, **Risks**, **Gaps**, **Connect**",
       "**From text**: paste messy notes and get cards",
       "**Doc**: write a document from the board",
     ]],
@@ -115,7 +115,7 @@ const SECTIONS: [string, C[]][] = [
   ["6 · Good to know", [
     ["note", api?.web && api.account ? "Your notes are saved to your account" : api?.web ? "Your notes stay in this browser" : "Your notes stay on this computer", [
       "Boards save automatically",
-      api?.cloud ? "**Share** invites people to work on a board with you (by username), or makes a read-only page" : "**Share** saves a read-only web page you can send to anyone",
+      api?.cloud ? "**Share** invites people to work on a board with you (by username), by invite link, or with a snapshot (a frozen copy anyone can open)" : "**Share** saves a snapshot: a web page you can send to anyone",
     ]],
     ["note", "Handy keys", [
       "Ctrl+F search · Ctrl+K command palette · F2 rename the board",

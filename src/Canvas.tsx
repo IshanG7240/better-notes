@@ -658,7 +658,7 @@ export default function Canvas() {
           <div className="eh-title">An empty board</div>
           <div>Double-click anywhere to add a card, or press <kbd>N</kbd></div>
           <div><kbd>Alt</kbd>+double-click (or <kbd>F</kbd>) adds a frame</div>
-          <div>Or open the assistant (<kbd>Ctrl</kbd>+<kbd>K</kbd>) and use <b>From text</b> to turn notes into cards</div>
+          <div>Or open the assistant (<kbd>Ctrl</kbd>+<kbd>J</kbd>) and use <b>From text</b> to turn notes into cards</div>
           <button className="eh-help" onClick={() => useStore.getState().setModal("help")}>Press <kbd>?</kbd> for the guide</button>
         </div>
       )}
@@ -668,10 +668,10 @@ export default function Canvas() {
       {menu && (
         <div className="ctx" style={{ left: menu.x, top: menu.y }} onMouseDown={(e) => e.stopPropagation()}>
           <button onClick={() => (addCard({ x: menu.fx - 130, y: menu.fy - 20 }), setMenu(null))}>＋ New card here</button>
-          <button onClick={() => (addFrame({ x: menu.fx, y: menu.fy }), setMenu(null))}>▢ New group frame here</button>
+          <button onClick={() => (addFrame({ x: menu.fx, y: menu.fy }), setMenu(null))}>▢ New frame here</button>
           <button onClick={() => (useStore.getState().setAskAction("dump"), setMenu(null))}>🧠 Brain dump…</button>
           <button title="Evens out the gaps between neighbouring cards and frames, keeping their shape" onClick={() => (useStore.getState().organizeLayout("space"), setMenu(null))}>↔ Space out (even gaps)</button>
-          <button title="Space out, plus links read forwards; nothing is redrawn as a tree" onClick={() => (useStore.getState().organizeLayout(), setMenu(null))}>▦ Line up (even gaps + links forwards)</button>
+          <button title="Space out, plus connections read forwards; nothing is redrawn as a tree" onClick={() => (useStore.getState().organizeLayout(), setMenu(null))}>▦ Line up (even gaps + connections forwards)</button>
           <button title="Rearranges everything tightly in reading order" onClick={() => (useStore.getState().compactLayout(), setMenu(null))}>▤ Pack (rearrange tightly)</button>
           <button onClick={() => (useStore.setState((s) => ({ fitTick: s.fitTick + 1 })), setMenu(null))}>⤢ Fit to screen</button>
         </div>
