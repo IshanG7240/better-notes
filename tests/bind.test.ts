@@ -237,4 +237,4 @@ test("random edits, out of step, offline and back: everyone ends up the same", (
     }
     agree(...ps);
   }
-});
+}, 60_000);

@@ -9,5 +9,8 @@
   "observability": { "enabled": true },
   // Public values (the same ones the app is built with). There is no secret key: the database decides everything
   // from the connecting person's own token. Set them before deploying; docs/web-setup.md shows how.
-  "vars": { "SUPABASE_URL": "", "SUPABASE_ANON_KEY": "" }
+  "vars": {
+    "SUPABASE_URL": "https://mvhgsgjdxrjkfzdfwiof.supabase.co",
+    "SUPABASE_ANON_KEY": "sb_publishable_muaKIAWLINXdN9xH4SeQ6g_cBp0cLCq"
+  }
 }
