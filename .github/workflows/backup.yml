@@ -53,8 +53,9 @@ jobs:
           {
             # the accounts first (data only: Supabase creates the auth schema itself), so the boards' references to them restore
             "$PGDUMP" "$SUPABASE_DB_URL" --data-only --table=auth.users --table=auth.identities
-            # then the app's tables (schema + data)
-            "$PGDUMP" "$SUPABASE_DB_URL" --schema=public --no-owner --no-privileges
+            # then the app's tables (schema + data), the access rules' helper functions and who may use what
+            # (restoring prints a few harmless "default privileges" and "already exists" errors)
+            "$PGDUMP" "$SUPABASE_DB_URL" --schema=public --schema=private --no-owner
           } | gzip -9 | gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 -o "backup-$day.sql.gz.gpg"
           ls -l backup-*.gpg
 

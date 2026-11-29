@@ -24,7 +24,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
+      # Online boards: public values, set as repository *variables* (Settings → Secrets and variables → Actions → Variables).
+      # Without them the installers work entirely on the user's computer, as before. See docs/web-setup.md.
       - run: npx vite build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SYNC_URL: ${{ vars.VITE_SYNC_URL }}
+          VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
+          VITE_AUTH_PROVIDERS: ${{ vars.VITE_AUTH_PROVIDERS }}
       - run: npx electron-builder --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"

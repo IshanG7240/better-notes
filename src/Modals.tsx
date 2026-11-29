@@ -404,7 +404,8 @@ const HELP: { id: string; icon: string; label: string; body: ReactNode }[] = [
     <>
       <h4>Your data</h4>
       <ul>
-        <li>Boards are saved automatically, only on this computer. Nothing goes online unless you use the AI (then the relevant cards go to Anthropic).</li>
+        <li>{api.cloud ? (api.web ? "Boards are saved automatically to your account." : "Boards are saved automatically, on this computer. Only boards you put online leave it.") : "Boards are saved automatically, only on this computer."} If you use the AI, the relevant cards go to Anthropic.</li>
+        {api.cloud && <li><b>Working together:</b> <b>Share</b> invites people by @username to edit or view an online board; <b>Groups</b> (sidebar) share many boards with the same people. Click a picture in the top bar to follow someone. Undo takes back only your own changes; assistant suggestions stay private until you accept them.</li>}
         <li>Older versions of each board are kept for about a day.</li>
         <li><b>Share</b> saves a read-only copy as a single web page you can send to anyone or open on your phone.</li>
         <li>Data folder: <code>%APPDATA%\better-notes</code> on Windows, <code>~/.config/better-notes</code> on Linux, <code>~/Library/Application Support/better-notes</code> on macOS.</li>

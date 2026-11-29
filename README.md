@@ -1,9 +1,9 @@
 # Better Notes
 
 An AI-native freeform thinking canvas. Put ideas on cards, connect them, group them into frames, and let Claude help
-you expand, restructure and tidy your thinking. The desktop app runs entirely on your own computer: no account, no cloud,
-no server. There is also a web version (sign in, boards kept in your account); see [docs/web-setup.md](docs/web-setup.md)
-to host it.
+you expand, restructure and tidy your thinking. Boards are files on your own computer: no account needed. Sign
+in only if you want to: then boards can be put online and edited by several people at once, on Linux, Windows, macOS and
+in the browser. See [Working together](#working-together), and [docs/web-setup.md](docs/web-setup.md) to host it.
 
 ## Download
 
@@ -62,6 +62,17 @@ Layout tools, gentlest first:
 
 Pinned cards never move.
 
+## Working together
+
+Needs a hosted setup (the installers include it once its addresses are configured; see [docs/web-setup.md](docs/web-setup.md)).
+
+- **Sign in** from the sidebar and choose a username. Boards on your computer stay there; **Share** (or a board's folder menu → *Put online…*) makes an online copy.
+- **Share** invites people by `@username`, to edit or only to view. They accept in their app. **Groups** hold boards for a team: everyone in a group can open all of its boards.
+- You see each other's cursors, selections and edits live; click someone's picture to follow their view. Two people can type in the same note.
+- Undo takes back only your own changes. Assistant suggestions stay private until you accept them; everyone uses their own API key.
+- Offline, edits stay on your device and are merged when you're back.
+- Text size, font and default card width belong to an online board, so it looks the same to everyone.
+
 ## Build from source
 
 Needs Node.js 22+.
@@ -76,7 +87,7 @@ Releases: push a tag like `v0.2.0` and GitHub Actions builds Windows, Linux and 
 ## Web version
 
 The same app in a browser: `npm run web` runs it locally with boards kept in the browser. Hosted, boards live in each
-user's Supabase account and AI calls go from the browser straight to Anthropic with the user's own key. The Claude Code
+user's account (the same one as in the desktop app) and AI calls go from the browser straight to Anthropic with the user's own key. The Claude Code
 panel is desktop-only. Setup (all free tiers): [docs/web-setup.md](docs/web-setup.md).
 
 ## License

@@ -17,6 +17,8 @@ export async function ensureApi(root: HTMLElement): Promise<void> {
     }
     return;
   }
+  const env = import.meta.env as Record<string, string | undefined>;
+  if (!cloud && env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY) throw new Error("This site isn't set up completely: VITE_SYNC_URL is missing (see docs/web-setup.md).");
   const { makeApi } = await import("./web/backend");
   if (cloud) {
     const { connectCloud } = await import("./web/webcloud");

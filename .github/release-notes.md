@@ -1,3 +1,10 @@
+## What's new in 0.2.0
+
+- **Work together:** sign in (sidebar), choose a username, put a board online and invite people with **Share**. Everyone sees edits and cursors live, on Linux, Windows, macOS and in the browser.
+- **Groups:** boards for a team, with people who can edit or only view.
+- **Works offline too:** edits are kept on your device and merged when you're back online.
+- Boards on your computer stay on your computer unless you put one online yourself.
+
 ## What's new in 0.1.5
 
 - **Shared pages open instantly:** a board with **bold**, *italic* or ~~struck~~ text no longer freezes the browser. Pages shared from older versions still have the problem, so share them again.
@@ -40,5 +47,5 @@ The builds are not code-signed, so Windows and macOS will warn the first time:
 - **Windows:** "Windows protected your PC" → **More info** → **Run anyway**.
 - **macOS:** right-click the app → **Open** → **Open** (or System Settings → Privacy & Security → Open Anyway).
 
-Everything is stored locally on your computer. AI features need your own Anthropic API key (⚙ Settings in the app).
+Boards are stored on your computer; only boards you put online leave it. AI features need your own Anthropic API key (⚙ Settings in the app).
 See the [README](https://github.com/IshanG7240/better-notes#readme) for details.

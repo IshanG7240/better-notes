@@ -12,25 +12,30 @@
 </head>
 <body>
 <h1>Privacy</h1>
-<p class="muted">Better Notes is a small open-source project, not a company. This page says plainly what the web version keeps and where.</p>
+<p class="muted">Better Notes is a small open-source project, not a company. This page says plainly what online boards (the web version, and the desktop app once you sign in) keep and where. Boards you keep on your computer in the desktop app are not sent anywhere.</p>
 
 <h2>What is stored</h2>
 <ul>
-  <li><b>Your account:</b> your email address (or the name and email your Google / GitHub login gives us), so you can sign in.</li>
-  <li><b>Your boards:</b> cards, links, frames and board names, plus older versions of each board (about a day's worth) so a mistake can be undone.</li>
+  <li><b>Your account:</b> your email address (or the name and email your Google / GitHub login gives us), so you can sign in. Other people never see your email address.</li>
+  <li><b>Your username and display name:</b> people who know your exact username can invite you; people you share a board or group with see both. There is no list of users to browse.</li>
+  <li><b>Who is on what:</b> the people on your boards and groups, their access, and invites waiting for an answer.</li>
+  <li><b>Your boards:</b> cards, links, frames and board names, plus older versions of each board (about a day's worth) so a mistake can be undone. Everyone you share a board with can read it and keep what they read.</li>
+  <li><b>While a board is open:</b> your cursor, selection and what you are editing are shown to the others on it. They are passed on, not stored.</li>
+  <li><b>On your devices:</b> a copy of the online boards you opened, so you can work offline. Signing out deletes it.</li>
   <li><b>Assistant chats</b> for each board, your app settings and preferences, and a running count of the AI tokens you used.</li>
   <li><b>Shared links:</b> when you press Share, a read-only copy of that board, viewable by anyone who has the link, until you stop sharing it (Settings → Account).</li>
 </ul>
 
 <h2>Where</h2>
 <ul>
-  <li>Data is kept in a database hosted by <a href="https://supabase.com/privacy">Supabase</a>. Each account can only reach its own data (enforced by the database itself).</li>
+  <li>Data is kept in a database hosted by <a href="https://supabase.com/privacy">Supabase</a>. Each account can only reach its own data and what others shared with it (enforced by the database itself).</li>
+  <li>The live copy of each board, through which edits travel, is kept by a small server hosted by <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>. Deleting the board deletes it.</li>
   <li>The site is served by <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>.</li>
   <li>Sign-in with Google or GitHub goes through their login pages; we only receive your basic profile and email.</li>
 </ul>
 
 <h2>Your Anthropic API key and AI requests</h2>
-<p>If you add an Anthropic API key for the AI features, it is stored <b>only in your browser</b>, never in your account or on any server of ours. AI requests go straight from your browser to <a href="https://www.anthropic.com/legal/privacy">Anthropic</a>, with the parts of your board the request needs, and are billed to your key. Signing out removes the key from that browser.</p>
+<p>If you add an Anthropic API key for the AI features, it is stored <b>only in your browser</b>, never in your account or on any server of ours. AI requests go straight from your browser to <a href="https://www.anthropic.com/legal/privacy">Anthropic</a>, with the parts of your board the request needs, and are billed to your key. On a shared board the request may include what others wrote there; your assistant chats are not visible to them. Signing out removes the key from that browser.</p>
 
 <h2>What we don't do</h2>
 <ul>
@@ -39,7 +44,7 @@
 </ul>
 
 <h2>Deleting your data</h2>
-<p>Settings → Account → <b>Delete my account</b> removes your account and everything in it at once. Download your boards first if you want to keep them (Settings → Account → Download all boards). Encrypted backups of the database are kept for up to 14 days and then deleted.</p>
+<p>Settings → Account → <b>Delete my account</b> removes your account and everything you own in it at once, boards you shared with others included (the page lists them first, and you can hand them over). Download your boards first if you want to keep them (Settings → Account → Download all boards). Encrypted backups of the database are kept for up to 14 days and then deleted.</p>
 
 <h2>Questions</h2>
 <p>Open an issue at <a href="https://github.com/IshanG7240/better-notes/issues">github.com/IshanG7240/better-notes</a>.</p>
