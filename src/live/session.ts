@@ -133,7 +133,7 @@ class Session implements LiveBoard {
     this.unsub = useStore.subscribe((s, prev) => {
       if (s.board === prev.board) return;
       if (s.board.id !== this.id) { this.close(); leave(); return; }
-      this.timer ??= setTimeout(() => { this.timer = undefined; this.flush(); }, 30);
+      this.timer ??= setTimeout(() => { this.timer = undefined; this.flush(); }, 16);
       this.stashTimer ??= setTimeout(() => { this.stashTimer = undefined; this.stash(); }, 600);
       if (s.board.nodes !== prev.board.nodes) this.showSelection();
     });

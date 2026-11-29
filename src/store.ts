@@ -322,6 +322,11 @@ function onlineCopy(b: Board): Board {
 }
 /** which boards of this computer have an online copy already (this computer's boards → online boards) */
 export const onlineCopies = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem("bn.copies") || "{}"); } catch { return {}; } };
+/** the online copy of a board on this computer, if it has one that is still there */
+export const onlineCopyOf = (id: string, boards: BoardMeta[]): string | undefined => {
+  const c = onlineCopies()[id];
+  return c && !boards.find((b) => b.id === id)?.cloud && boards.some((b) => b.cloud && b.id === c) ? c : undefined;
+};
 const noteCopy = (local: string, online: string) => { try { localStorage.setItem("bn.copies", JSON.stringify({ ...onlineCopies(), [local]: online })); } catch { /* only a hint */ } };
 
 /** An AI turn belongs to the board it started on: stop it (and its spending) before leaving that board. */
@@ -556,6 +561,7 @@ export const useStore = create<State>()((set, get) => ({
       open = sb.id;
       seeded = true;
     }
+    open = onlineCopyOf(open, boards) ?? open;
     if (guide) { open = guide.id; seeded = true; }
     set({ boards });
     const extra = guide ? { fitOnly: ["gf0", "gf1"] } : {};
@@ -623,11 +629,15 @@ export const useStore = create<State>()((set, get) => ({
         const copy = onlineCopy(b);
         await api.cloud!.create(copy, g ? groups.get(g) : undefined);
         noteCopy(id, copy.id);
-        onDone?.(++done);
+        done++;
+        onDone?.(done);
       } catch (e) { failed.push(`${m.name || "Untitled"}: ${(e as Error).message}`); }
     }
     await api.cloud!.refresh();
     set({ boards: await api.boards.list() });
+    // carry on in the online copy: what is done in the one on this computer reaches nobody
+    const now = onlineCopyOf(get().board.id, get().boards);
+    if (now) await get().openBoard(now);
     return { done, failed };
   },
   async openBoard(id) {

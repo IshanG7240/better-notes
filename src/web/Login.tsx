@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
+import { waitingJoin } from "../collab/joinlink";
 
 /** Which sign-in options to offer: VITE_AUTH_PROVIDERS, e.g. "google,github,email" (the default). */
 const PROVIDERS = String(import.meta.env.VITE_AUTH_PROVIDERS || "google,github,email").split(",").map((s) => s.trim()).filter(Boolean);
@@ -77,7 +78,7 @@ function Login({ sb, initialError, auth, onClose }: { sb: SupabaseClient; initia
     <div className="login">
       <div className="login-card glass">
         <h1>{auth ? "Work together" : "Better Notes"}</h1>
-        <p className="login-sub">{auth ? "Sign in to put boards online and work on them with others. The boards on this computer stay here unless you put one online yourself." : "A freeform thinking canvas. Sign in to keep your boards in your account and open them anywhere."}</p>
+        <p className="login-sub">{auth ? "Sign in to put boards online and work on them with others. The boards on this computer stay here unless you put one online yourself." : waitingJoin() ? "Someone shared a board with you. Sign in to open it." : "A freeform thinking canvas. Sign in to keep your boards in your account and open them anywhere."}</p>
         {waiting ? <p className="login-sent">Finish signing in in your browser, then come back here.</p> : oauth.map((p) => (
           <button key={p} className="login-btn" disabled={busy} onClick={() => go(p)}>Continue with {NAMES[p] ?? p}</button>
         ))}

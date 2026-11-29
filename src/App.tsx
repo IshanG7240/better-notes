@@ -10,11 +10,13 @@ import { Icon } from "./icons";
 import ChatPanel from "./ChatPanel";
 import AskPanel from "./AskPanel";
 import { DocView, HelpModal, Palette, SettingsModal, Toasts, UsageChip } from "./Modals";
-import { persistBoard, useStore } from "./store";
+import { onlineCopyOf, persistBoard, useStore } from "./store";
 import { live } from "./live/current";
 import { InviteBell, LiveBar } from "./collab/Presence";
 import { ShareDialog } from "./collab/Share";
-import { CloudRowButtons, CloudSections, SignInRow } from "./collab/SideSections";
+import { Tile, ago, colorOf, useShut } from "./collab/boardlook";
+import { CloudRowButtons, CloudSections, Section, SignInRow } from "./collab/SideSections";
+import { JoinDialog } from "./collab/Join";
 import { UsernamePrompt } from "./collab/Username";
 import { startWatching, useCollab } from "./collab/state";
 import "./collab/collab.css";
@@ -61,7 +63,11 @@ function Sidebar() {
     useShallow((s) => ({ setBoardGroup: s.setBoardGroup, boards: s.boards, newBoard: s.newBoard, addSampleBoard: s.addSampleBoard, addGuideBoard: s.addGuideBoard, openBoard: s.openBoard, deleteBoard: s.deleteBoard, rename: s.rename })),
   );
   const board = useStore(useShallow((s) => ({ id: s.board.id, name: s.board.name })));
-  const boards = allBoards.filter((b) => !b.cloud); // online boards have their own sections
+  const [find, setFind] = useState("");
+  const hit = (b: { name: string; group?: string }) => !find.trim() || `${b.name || "Untitled"} ${b.group ?? ""}`.toLowerCase().includes(find.trim().toLowerCase());
+  const here = allBoards.filter((b) => !b.cloud && hit(b)); // online boards have their own sections
+  const boards = here.filter((b) => !onlineCopyOf(b.id, allBoards));
+  const backups = here.filter((b) => !boards.includes(b)); // what was put online: the copy that stayed here
   useCollab((s) => s.tick); // (their groups changed)
   const [armed, setArmed] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -69,14 +75,13 @@ function Sidebar() {
   const [menu, setMenu] = useState<string | null>(null);
   const [menuPos, setMenuPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [newGroup, setNewGroup] = useState("");
-  const [shut, setShut] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem("bn.shutGroups") || "{}"); } catch { return {}; } });
-  const toggle = (g: string) => setShut((o) => { const n = { ...o, [g]: !o[g] }; try { localStorage.setItem("bn.shutGroups", JSON.stringify(n)); } catch { /* ignore */ } return n; });
+  const { shut, flip } = useShut();
   const groupNames = [...new Set(boards.map((b) => b.group).filter((g): g is string => !!g))].sort((a, b) => a.localeCompare(b));
   useDismiss(!!menu, (t) => !!(t instanceof Element ? t : t.parentElement)?.closest(".grp-menu, .grp-btn"), () => setMenu(null));
   const assign = (id: string, g: string) => { setBoardGroup(id, g); setMenu(null); setNewGroup(""); };
   const row = (b: (typeof boards)[number]) => (
-    <div key={b.id} className={`board-row${b.id === board.id ? " active" : ""}${b.group ? " in-group" : ""}`} onClick={() => openBoard(b.id)} onDoubleClick={() => { openBoard(b.id); setOrig(board.id === b.id ? board.name : b.name); setEditing(b.id); }}>
-      <span className="row-lead"><Icon name="note" size={15} /></span>
+    <div key={b.id} className={`board-row${b.id === board.id ? " active" : ""}${b.group ? " in-group" : ""}${!b.cloud && onlineCopyOf(b.id, allBoards) ? " backup" : ""}`} onClick={() => openBoard(b.id)} onDoubleClick={() => { openBoard(b.id); setOrig(board.id === b.id ? board.name : b.name); setEditing(b.id); }}>
+      <Tile name={(b.id === board.id ? board.name : b.name) || "Untitled"} color={colorOf(b.cloud?.groupId ?? (b.group && !b.cloud ? b.group : b.id))} online={!!b.cloud} />
       {editing === b.id && board.id === b.id ? (
         <input
           className="bn-edit"
@@ -95,7 +100,9 @@ function Sidebar() {
         <span className="bn" title="Double-click to rename">{(b.id === board.id ? board.name : b.name) || "Untitled"}</span>
       )}
       {b.cloud && !b.cloud.mine && b.cloud.owner && <span className="bn-own" title={`Owner: @${b.cloud.owner}`}>@{b.cloud.owner}</span>}
-      {!b.cloud && <><button className="grp-btn row-ic" title="Put this board in a group (the assistant can read other boards of the same group)" onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenuPos({ x: r.right, y: r.bottom + 4 }); setMenu(menu === b.id ? null : b.id); }}><Icon name="folder" size={14} /></button>
+      {b.cloud?.shared && b.cloud.mine && <span className="bn-sh" title="Others can open this board"><Icon name="people" size={14} /></span>}
+      <span className="bn-ago" title={`Last changed ${new Date(b.updatedAt).toLocaleString()}`}>{ago(b.updatedAt)}</span>
+      {!b.cloud && <span className={`cb-row${menu === b.id || armed === b.id ? " on" : ""}`}><button className="grp-btn row-ic" title="Put this board in a group (the assistant can read other boards of the same group)" onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenuPos({ x: r.right, y: r.bottom + 4 }); setMenu(menu === b.id ? null : b.id); }}><Icon name="folder" size={14} /></button>
       <button
         className={`row-ic${armed === b.id ? " armed" : ""}`}
         title={armed === b.id ? "Click again to delete" : "Delete"}
@@ -106,7 +113,7 @@ function Sidebar() {
         }}
       >
         {armed === b.id ? <span className="sure">Delete?</span> : <Icon name="trash" size={14} />}
-      </button></>}
+      </button></span>}
       {b.cloud && <CloudRowButtons b={b} />}
       {menu === b.id && createPortal(
         <div className="grp-menu glass" style={{ left: Math.max(8, menuPos.x - 200), top: Math.min(menuPos.y, window.innerHeight - 260) }} onClick={(e) => e.stopPropagation()}>
@@ -135,26 +142,52 @@ function Sidebar() {
           <button className="sb-ic" onClick={() => newBoard()} title={api.cloud && !api.web ? "New board on this computer" : "New board"}><Icon name="plus" size={15} /></button>
         </span>
       </div>
+      {(allBoards.length > 7 || find) && (
+        <div className="side-find">
+          <input value={find} placeholder="Find a board" spellCheck={false} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { setFind(""); e.currentTarget.blur(); } e.stopPropagation(); }} />
+          {find && <button title="Show all" onClick={() => setFind("")}><Icon name="x" size={13} /></button>}
+        </div>
+      )}
       <div className="side-list">
-        <CloudSections row={row} />
-        {api.cloud && !api.web && api.cloud.me() && <div className="side-sec"><Icon name="laptop" size={14} /><span className="gn">On this computer</span></div>}
+        <CloudSections row={row} hit={hit} finding={!!find.trim()} />
+        {api.cloud && !api.web && api.cloud.me() ? (here.length > 0 || !find) && (
+          <Section id="§here" kind="here" icon="laptop" title="On this computer" count={boards.length} finding={!!find.trim()}>
+            {localList()}
+            {!boards.length && !find && <div className="side-none">Nothing that isn't online too</div>}
+            {backups.length > 0 && (
+              <div className="grp">
+                <div className="grp-head" title="Boards you put online: the copies that stayed here. Changes to them reach nobody." onClick={() => flip("§backups", true)}>
+                  <span className={`gch${(shut["§backups"] ?? true) && !find ? "" : " open"}`}><Icon name="chevR" size={13} /></span><span className="gn">Kept copies</span><span className="gc">{backups.length}</span>
+                </div>
+                {(!(shut["§backups"] ?? true) || !!find) && backups.map(row)}
+              </div>
+            )}
+          </Section>
+        ) : localList()}
+        <SignInRow />
+        {find && !allBoards.some(hit) && <div className="side-none">No board is called that</div>}
+      </div>
+    </aside>
+  );
+  function localList() {
+    return (
+      <>
         {groupNames.map((g) => {
           const list = boards.filter((b) => b.group === g);
           return (
-            <div key={g} className="grp">
-              <div className="grp-head" onClick={() => toggle(g)}>
-                <span className={`gch${shut[g] ? "" : " open"}`}><Icon name="chevR" size={13} /></span><Icon name="folder" size={14} /><span className="gn">{g}</span><span className="gc">{list.length}</span>
+            <div key={g} className="grp" style={{ ["--gc" as string]: colorOf(g) }}>
+              <div className="grp-head" onClick={() => flip(g)}>
+                <span className={`gch${shut[g] && !find ? "" : " open"}`}><Icon name="chevR" size={13} /></span><span className="gf"><Icon name="folder" size={15} /></span><span className="gn">{g}</span><span className="gc">{list.length}</span>
               </div>
-              {!shut[g] && list.map(row)}
+              {(!shut[g] || !!find) && list.map(row)}
             </div>
           );
         })}
         {groupNames.length > 0 && boards.some((b) => !b.group) && <div className="grp-head plain"><span className="gn">Ungrouped</span></div>}
         {boards.filter((b) => !b.group).map(row)}
-        <SignInRow />
-      </div>
-    </aside>
-  );
+      </>
+    );
+  }
 }
 
 function TopBar() {
@@ -292,6 +325,7 @@ export default function App() {
         {modal === "help" && <HelpModal />}
         <DocView />
         <ShareDialog />
+        <JoinDialog />
         <UsernamePrompt />
       </div>
     </ReactFlowProvider>

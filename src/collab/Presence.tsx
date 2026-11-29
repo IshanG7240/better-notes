@@ -8,7 +8,7 @@ import { Icon } from "../icons";
 import { live } from "../live/current";
 import { presence } from "../live/session";
 import { peerColor, peerName, useLive } from "../live/state";
-import { useStore } from "../store";
+import { onlineCopyOf, useStore } from "../store";
 import { Avatar } from "./Share";
 import { refreshAll, signedIn, tell, useCollab } from "./state";
 
@@ -23,7 +23,20 @@ const LINK: Record<string, [string, string]> = {
 /** Top bar: who is here (click to follow) and whether edits are getting through. */
 export function LiveBar() {
   const { id, role, link, pending, people, follow } = useLive(useShallow((s) => ({ id: s.id, role: s.role, link: s.link, pending: s.pending, people: s.people, follow: s.follow })));
-  if (!id) return null;
+  const here = useStore((s) => s.board.id);
+  const boards = useStore((s) => s.boards);
+  if (!id) {
+    // a board on this computer: say so, or it looks like one that syncs
+    if (api.web || !signedIn() || api.cloud!.has(here)) return null;
+    const online = onlineCopyOf(here, boards);
+    return (
+      <div className="livebar">
+        {online
+          ? <button className="chip link warn" title="Changes made here stay on this computer. The online copy is the one that syncs." onClick={() => void useStore.getState().openBoard(online)}>Not synced · <b>Open online</b></button>
+          : <button className="chip link none" title="Only on this computer. Click to put it online." onClick={() => useCollab.setState({ share: { local: here } })}>On this computer</button>}
+      </div>
+    );
+  }
   const seen = new Set<string>([api.cloud?.me()?.uid ?? ""]);
   const others = people.filter((p) => !seen.has(p.uid) && seen.add(p.uid));
   const bad = LINK[link];

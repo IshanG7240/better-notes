@@ -126,6 +126,9 @@ export interface GroupMeta { id: string; name: string; role: Role; people: numbe
 export interface PersonOn { userId: string; role: Role; via: string; username: string; name: string; color: number }
 export interface Invite { id: string; kind: "board" | "group"; name: string; role: Role; from: string; fromName: string; boards: number }
 export interface WaitingInvite { id: string; role: Role; username: string; name: string }
+/** an invite link: anyone signed in who has it can join */
+export interface JoinLink { url: string; role: "editor" | "viewer" }
+export interface LinkInfo { kind: "board" | "group"; id: string; name: string; role: Role; from: string; fromName: string; boards: number; mine: Role | null }
 export interface Me { uid: string; email: string; username: string; name: string; color: number }
 export interface Cloud {
   /** null: not signed in (desktop only; the web version always is) */
@@ -153,6 +156,14 @@ export interface Cloud {
   /** the board to open afterwards, if it was one */
   answer(id: string, accept: boolean): Promise<string | null>;
   cancelInvite(id: string): Promise<void>;
+  /** the invite link of something one owns; null: there is none. Undefined: this app can't make links */
+  link(t: Target): Promise<JoinLink | null | undefined>;
+  /** make it, change what it gives, or (null) turn it off */
+  setLink(t: Target, role: "editor" | "viewer" | null): Promise<JoinLink | null>;
+  /** what a link leads to; null: it doesn't work any more */
+  peekLink(token: string): Promise<LinkInfo | null>;
+  /** the id of the board or group */
+  joinLink(token: string): Promise<string | null>;
   setRole(userId: string, role: Role, t: Target): Promise<void>;
   removePerson(userId: string, t: Target): Promise<void>;
   handOver(userId: string, t: Target): Promise<void>;

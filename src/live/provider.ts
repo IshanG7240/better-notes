@@ -39,6 +39,7 @@ export class Provider {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private out: Uint8Array[] = [];
   private outTimer: ReturnType<typeof setTimeout> | undefined;
+  private outAt = 0;
   private unacked = 0;
   private offlineEdits = false;
   private pending = false;
@@ -222,7 +223,8 @@ export class Provider {
     if (!this.ready) { this.offlineEdits = true; this.setPending(); return; }
     this.out.push(u);
     this.setPending();
-    this.outTimer ??= setTimeout(() => this.sendNow(), 50);
+    // the first edit goes out at once, the ones right behind it together (at most 25 messages a second)
+    this.outTimer ??= setTimeout(() => this.sendNow(), Math.max(0, 40 - (Date.now() - this.outAt)));
   };
   sendNow() {
     clearTimeout(this.outTimer);
@@ -230,6 +232,7 @@ export class Provider {
     if (!this.out.length || !this.ready) return;
     const u = this.out.length === 1 ? this.out[0] : Y.mergeUpdates(this.out);
     this.out = [];
+    this.outAt = Date.now();
     this.unacked++;
     this.send(pack(M.UPDATE, u));
   }

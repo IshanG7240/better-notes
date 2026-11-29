@@ -1,4 +1,5 @@
 import { createClient, type Session } from "@supabase/supabase-js";
+import { keepJoin } from "../collab/joinlink";
 import { forgetAll } from "../live/forget";
 import { DEFAULT_SETTINGS, bucket, type Backend, type UsageData } from "./backend";
 import { makeCloud, type CloudConfig } from "./cloud";
@@ -11,6 +12,7 @@ const transient = (e: { code?: string }) => !/^(\d|PGRST)/.test(e.code ?? "");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function connectCloud(cfg: CloudConfig, root: HTMLElement): Promise<Backend> {
+  keepJoin();
   const sb = createClient(cfg.url, cfg.key, { auth: { flowType: "pkce", storageKey: "bn-auth", detectSessionInUrl: true, persistSession: true, autoRefreshToken: true } });
   let session: Session | null = (await sb.auth.getSession()).data.session;
   // back from a sign-in link or Google/GitHub: drop ?code=… from the address bar

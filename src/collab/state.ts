@@ -2,17 +2,20 @@ import { create } from "zustand";
 import { api } from "../api";
 import { useStore } from "../store";
 import type { Invite, Target } from "../types";
+import { keepJoin, takeJoin } from "./joinlink";
 
 /** Interface state for working together: the share dialog, invites, choosing a username. */
 export const useCollab = create<{
   share: Target | { local: string } | null;
   invites: Invite[];
+  /** an invite link someone opened */
+  join: string | null;
   inbox: boolean;
   /** ask for a username, then do this */
   askName: null | { then?: () => void; first?: boolean };
   /** bumped when people, groups or names changed: lists read again */
   tick: number;
-}>(() => ({ share: null, invites: [], inbox: false, askName: null, tick: 0 }));
+}>(() => ({ share: null, join: null, invites: [], inbox: false, askName: null, tick: 0 }));
 
 export const signedIn = () => !!api.cloud?.me();
 export const bump = () => useCollab.setState((s) => ({ tick: s.tick + 1 }));
@@ -33,15 +36,19 @@ function askName() {
   try { asked = !!api.prefs.all().usernameAsked; } catch { /* ask */ }
   if (me && !me.username && !api.cloud!.offline() && !asked) useCollab.setState({ askName: { first: true } });
 }
-/** Look for new invites and shared boards every 30 s and when the window gets focus. */
+/** Look for new invites and shared boards every 10 s and when the window gets focus. (What is on the open board arrives by itself.) */
 export function startWatching(): () => void {
   if (!signedIn()) return () => {};
   let last = Date.now();
   const look = () => { if (document.visibilityState === "hidden" || Date.now() - last < 5000) return; last = Date.now(); void refreshAll(); };
   const pending = () => void import("../live/session").then((m) => m.syncPending());
-  const t = setInterval(look, 30_000);
+  const t = setInterval(look, 10_000);
+  const link = () => { const j = keepJoin(); if (j) useCollab.setState({ join: j }); };
+  window.addEventListener("hashchange", link);
+  const j = takeJoin();
+  if (j) useCollab.setState({ join: j });
   window.addEventListener("focus", look);
   window.addEventListener("online", pending);
   const first = setTimeout(() => { void refreshAll().then(askName); pending(); }, 1000);
-  return () => { clearInterval(t); clearTimeout(first); window.removeEventListener("focus", look); window.removeEventListener("online", pending); };
+  return () => { clearInterval(t); clearTimeout(first); window.removeEventListener("focus", look); window.removeEventListener("online", pending); window.removeEventListener("hashchange", link); };
 }

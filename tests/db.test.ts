@@ -155,6 +155,57 @@ describe.skipIf(!url)("permissions", () => {
     expect(await role(view)).toBe("owner");
   });
 
+  test("invite links: only the owner makes them, joining is opt-in, removing someone ends the link", async () => {
+    const b = "l" + run, made = await owner.sb.from("boards").insert({ id: b, name: "Linked", data: {}, updated_at: 1 });
+    expect(made.error).toBeNull();
+    for (const p of [ed, out]) await expect(rpc(p, "set_link", { p_role: "editor", p_board: b })).rejects.toThrow(/owner/);
+    expect(await rpc(owner, "get_link", { p_board: b })).toEqual([]);
+    await expect(rpc(owner, "set_link", { p_role: "owner", p_board: b })).rejects.toThrow();
+    await expect(rpc(owner, "set_link", { p_role: "viewer" })).rejects.toThrow();
+    const t = await rpc(owner, "set_link", { p_role: "viewer", p_board: b });
+    expect(t).toMatch(/^[0-9a-f]{32}$/);
+    expect(await rpc(owner, "get_link", { p_board: b })).toEqual([{ token: t, role: "viewer" }]);
+    for (const p of [ed, out]) expect(await rpc(p, "get_link", { p_board: b })).toEqual([]);
+    for (const sb of [out.sb, outsider]) expect((await sb.from("links").select("*")).error).toBeTruthy();
+    for (const f of ["peek_link", "join_link"]) expect((await outsider.rpc(f, { p_token: t })).error).toBeTruthy();
+    // looking changes nothing
+    expect((await rpc(out, "peek_link", { p_token: t }))[0]).toMatchObject({ kind: "board", id: b, name: "Linked", role: "viewer", username: owner.name, mine: null });
+    expect(await role(out, b)).toBeNull();
+    expect(await rpc(out, "peek_link", { p_token: "0".repeat(32) })).toEqual([]);
+    expect(await rpc(out, "join_link", { p_token: "0".repeat(32) })).toBeNull();
+    expect(await rpc(out, "join_link", { p_token: t })).toBe(b);
+    expect(await role(out, b)).toBe("viewer");
+    // the same link may give more later; who is there already keeps their role
+    expect(await rpc(owner, "set_link", { p_role: "editor", p_board: b })).toBe(t);
+    await rpc(out, "join_link", { p_token: t });
+    expect(await role(out, b)).toBe("viewer");
+    await rpc(ed, "join_link", { p_token: t });
+    expect(await role(ed, b)).toBe("editor");
+    expect(await rpc(owner, "join_link", { p_token: t })).toBe(b);
+    expect((await rpc(owner, "board_people", { p_board: b })).length).toBe(3);
+    // leaving keeps the link, being removed ends it
+    await rpc(ed, "remove_person", { p_user: ed.id, p_board: b });
+    expect((await rpc(owner, "get_link", { p_board: b })).length).toBe(1);
+    await rpc(owner, "remove_person", { p_user: out.id, p_board: b });
+    expect(await rpc(owner, "get_link", { p_board: b })).toEqual([]);
+    expect(await rpc(out, "join_link", { p_token: t })).toBeNull();
+    expect(await role(out, b)).toBeNull();
+    const t2 = await rpc(owner, "set_link", { p_role: "viewer", p_board: b });
+    expect(t2).not.toBe(t);
+    expect(await rpc(owner, "set_link", { p_role: null, p_board: b })).toBeNull();
+    expect(await rpc(out, "peek_link", { p_token: t2 })).toEqual([]);
+    // groups the same way
+    const gid = (await owner.sb.from("groups").insert({ name: "Linked group" }).select("id").single()).data!.id;
+    const g = await rpc(owner, "set_link", { p_role: "editor", p_group: gid });
+    expect(await rpc(out, "join_link", { p_token: g })).toBe(gid);
+    await rpc(owner, "move_board", { p_board: b, p_group: gid });
+    expect(await role(out, b)).toBe("editor");
+    await expect(rpc(out, "set_link", { p_role: "editor", p_group: gid })).rejects.toThrow(/owner/);
+    await rpc(owner, "remove_person", { p_user: out.id, p_group: gid });
+    expect(await rpc(out, "join_link", { p_token: g })).toBeNull();
+    expect(await role(out, b)).toBeNull();
+  });
+
   test("lookups are limited, failed invites included", async () => {
     let stopped = false;
     for (let i = 0; i < 70 && !stopped; i++) {

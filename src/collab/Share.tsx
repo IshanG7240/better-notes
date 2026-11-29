@@ -4,7 +4,7 @@ import { Icon } from "../icons";
 import { peerColor, peerName } from "../live/state";
 import { shareBoard } from "../share";
 import { useStore } from "../store";
-import type { PersonOn, Role, Target, WaitingInvite } from "../types";
+import type { JoinLink, PersonOn, Role, Target, WaitingInvite } from "../types";
 import { refreshAll, signedIn, tell, useCollab } from "./state";
 
 const ROLE: Record<string, string> = { owner: "Owner", editor: "Can edit", viewer: "Can view" };
@@ -88,6 +88,8 @@ function People({ t, close }: { t: Target; close: () => void }) {
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState<{ what: string; label: string; go: () => Promise<void> } | null>(null);
   const [link, setLink] = useState<string | null>(null);
+  const [join, setJoin] = useState<JoinLink | null | undefined>(undefined);
+  const [joinAs, setJoinAs] = useState<"editor" | "viewer">("editor");
   const [rename, setRename] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -95,6 +97,7 @@ function People({ t, close }: { t: Target; close: () => void }) {
       const [p, w] = await Promise.all([cloud.people(t), owner ? cloud.waiting(t) : Promise.resolve([])]);
       setPeople(p);
       setWaiting(w);
+      if (owner) { const j = await cloud.link(t).catch(() => undefined); setJoin(j); if (j) setJoinAs(j.role); }
     } catch (e) { setMsg({ t: (e as Error).message, bad: true }); }
   }, [JSON.stringify(t), owner]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load, tick]);
@@ -119,6 +122,12 @@ function People({ t, close }: { t: Target; close: () => void }) {
     if (!me.username) useCollab.setState({ askName: { then: go } }); else go();
   };
 
+  const copy = async (url: string) => ((await navigator.clipboard?.writeText(url).then(() => true, () => false)) ? "Link copied." : "");
+  const makeLink = () => {
+    const go = () => void run(async () => { const j = await cloud.setLink(t, joinAs); setJoin(j); return j ? copy(j.url) : ""; });
+    if (!me.username) useCollab.setState({ askName: { then: go } }); else go();
+  };
+
   return (
     <>
       <h3>{isBoard ? "Share" : "Group"} {rename === null ? <>“{name}”{!isBoard && owner && <button className="quiet mini" title="Rename" onClick={() => setRename(name)}><Icon name="rewrite" size={14} /></button>}</> : (
@@ -134,6 +143,23 @@ function People({ t, close }: { t: Target; close: () => void }) {
           <select value={as} onChange={(e) => setAs(e.target.value as "editor")}><option value="editor">Can edit</option><option value="viewer">Can view</option></select>
           <button className="primary" disabled={busy || who.trim().length < 3}>Invite</button>
         </form>
+      )}
+      {owner && join !== undefined && (
+        <div className="join-link">
+          <div className="jl-top">
+            <span className={`jl-ic${join ? " on" : ""}`}><Icon name="link" size={16} /></span>
+            <span className="ppl-n"><b>{join ? "Invite link is on" : "Invite link"}</b><i>{join ? "Anyone who has it can sign in and join" : "For people whose username you don't know"}</i></span>
+            <select value={joinAs} disabled={busy} onChange={(e) => { const v = e.target.value as "editor"; setJoinAs(v); if (join) void run(async () => { setJoin(await cloud.setLink(t, v)); }); }}><option value="editor">Can edit</option><option value="viewer">Can view</option></select>
+            {!join && <button className="primary" disabled={busy} onClick={makeLink}>Create link</button>}
+          </div>
+          {join && (
+            <div className="jl-row">
+              <input readOnly value={join.url} onFocus={(e) => e.target.select()} />
+              <button className="primary" disabled={busy} onClick={() => run(() => copy(join.url))}>Copy</button>
+              <button className="quiet" disabled={busy} title="The link stops working; people who joined stay" onClick={() => run(async () => { await cloud.setLink(t, null); setJoin(null); return "The link no longer works. People who already joined stay."; })}>Turn off</button>
+            </div>
+          )}
+        </div>
       )}
       {msg && <p className={`cb-msg${msg.bad ? " bad" : ""}`}>{msg.t}</p>}
       {sure && (
@@ -156,7 +182,7 @@ function People({ t, close }: { t: Target; close: () => void }) {
                 <select value={p.role} disabled={busy} onChange={(e) => {
                   const v = e.target.value;
                   const n = peerName(p);
-                  if (v === "remove") setSure({ what: `Remove ${n} from “${name}”?`, label: "Remove", go: async () => { await cloud.removePerson(p.userId, t); await load(); void refreshAll(); } });
+                  if (v === "remove") setSure({ what: `Remove ${n} from “${name}”?${join ? " The invite link stops working too." : ""}`, label: "Remove", go: async () => { await cloud.removePerson(p.userId, t); await load(); void refreshAll(); } });
                   else if (v === "hand") setSure({ what: `Make ${n} the owner? You'll stay as someone who can edit.`, label: "Hand over", go: async () => { await cloud.handOver(p.userId, t); await refreshAll(); await load(); } });
                   else void run(async () => { await cloud.setRole(p.userId, v as Role, t); await load(); });
                 }}>
@@ -176,7 +202,7 @@ function People({ t, close }: { t: Target; close: () => void }) {
       </div>
       {isBoard && role !== "viewer" && api.account && (
         <div className="cb-link">
-          <span className="nm">Read-only page</span>
+          <span className="nm">Read-only picture</span>
           <p className="cb-sub">A picture of the board as it is now that anyone with the link can open, without an account.</p>
           <div className="acct-btns">
             {/* (the page is drawn from the board on screen) */}

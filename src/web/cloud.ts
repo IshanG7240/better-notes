@@ -1,5 +1,6 @@
+import { api } from "../api";
 import type { PostgrestError, SupabaseClient, User } from "@supabase/supabase-js";
-import type { Board, BoardMeta, Cloud, GroupMeta, Me, Role, Target } from "../types";
+import type { Board, BoardMeta, Cloud, GroupMeta, LinkInfo, Me, Role, Target } from "../types";
 
 /**
  * Online boards and the people on them, for the web version and the desktop app alike. Lists, invites and permissions
@@ -91,6 +92,9 @@ export function makeCloud(sb: SupabaseClient, user: Pick<User, "id" | "email" | 
     await sb.from("chats").delete().eq("board_id", id);
   }
 
+  // (after a #, which browsers keep to themselves: the link never reaches a server log)
+  const joinUrl = (token: string) => new URL(`#join=${token}`, cfg.site !== "/" ? cfg.site : location.origin + location.pathname).href;
+
   type P = { user_id: string; role: Role; via?: string; username: string | null; display_name: string | null; color: number | null };
   const cloud: Cloud = {
     me: () => cache.me,
@@ -136,6 +140,20 @@ export function makeCloud(sb: SupabaseClient, user: Pick<User, "id" | "email" | 
     },
     answer: (id, accept) => rpc<string | null>("answer_invite", { p_id: id, accept }),
     cancelInvite: (id) => rpc("cancel_invite", { p_id: id }),
+    async link(t) {
+      if (cfg.site === "/" && !api?.web) return undefined; // (this app doesn't know the website's address)
+      const [r] = await rpc<{ token: string; role: "editor" | "viewer" }[]>("get_link", args(t));
+      return r ? { url: joinUrl(r.token), role: r.role } : null;
+    },
+    async setLink(t, role) {
+      const token = await rpc<string | null>("set_link", { p_role: role, ...args(t) });
+      return token && role ? { url: joinUrl(token), role } : null;
+    },
+    async peekLink(token) {
+      const [r] = await rpc<{ kind: "board" | "group"; id: string; name: string; role: Role; username: string | null; display_name: string | null; boards: number; mine: LinkInfo["mine"] }[]>("peek_link", { p_token: token });
+      return r ? { kind: r.kind, id: r.id, name: r.name, role: r.role, from: r.username ?? "", fromName: r.display_name ?? "", boards: r.boards, mine: r.mine } : null;
+    },
+    joinLink: (token) => rpc<string | null>("join_link", { p_token: token }),
     async setRole(userId, role, t) { await rpc("set_role", { p_user: userId, p_role: role, ...args(t) }); await tell(boardsOf(t)); },
     async removePerson(userId, t) { await tell((await rpc<string[]>("remove_person", { p_user: userId, ...args(t) })) ?? []); },
     async handOver(userId, t) {
