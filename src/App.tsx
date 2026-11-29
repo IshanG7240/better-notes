@@ -10,7 +10,7 @@ import { Icon } from "./icons";
 import ChatPanel from "./ChatPanel";
 import AskPanel from "./AskPanel";
 import { DocView, HelpModal, Palette, SettingsModal, Toasts, UsageChip } from "./Modals";
-import { onlineCopyOf, persistBoard, putAway, useStore } from "./store";
+import { onlineCopyOf, persistBoard, putAway, strayed, useStore } from "./store";
 import { live } from "./live/current";
 import { InviteBell, LiveBar } from "./collab/Presence";
 import { ShareDialog } from "./collab/Share";
@@ -67,7 +67,7 @@ function Sidebar() {
   const [find, setFind] = useState("");
   const hit = (b: { name: string; group?: string }) => !find.trim() || `${b.name || "Untitled"} ${b.group ?? ""}`.toLowerCase().includes(find.trim().toLowerCase());
   const here = allBoards.filter((b) => !b.cloud && hit(b) && (b.id === board.id || !putAway(b, allBoards))); // online boards have their own sections
-  const boards = here.filter((b) => !onlineCopyOf(b.id, allBoards));
+  const boards = here.filter((b) => !onlineCopyOf(b.id, allBoards) || strayed(b.id));
   useCollab((s) => s.tick); // (their groups changed)
   const [armed, setArmed] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);

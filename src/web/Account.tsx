@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
 import type { Board } from "../types";
 import { download } from "./backend";
-import { OldCopies } from "../collab/OldCopies";
 import { UsernameForm } from "../collab/Username";
 
 /** Settings → Account (web version): who is signed in, moving boards in and out, shared links, deleting the account. */
@@ -89,7 +88,6 @@ export function AccountTab() {
       ) : (
         <p className="set-sub">Boards are kept in this browser only.</p>
       )}
-      {acct && api.cloud && !api.web && <OldCopies />}
       {acct && !!shares?.length && (
         <div className="set-row">
           <span className="nm">Pages you've shared</span>

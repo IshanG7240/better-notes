@@ -1,3 +1,9 @@
+## What's new in 0.2.1
+
+- **Tidier account settings:** what you rarely need is under **More**.
+- **The API key is asked for once**, not at every start.
+- **No more old copies** of synced boards in Settings.
+
 ## What's new in 0.2.0
 
 - **Work together:** sign in (sidebar), choose a username, and invite people with **Share**. Everyone sees edits and cursors live, on Linux, Windows, macOS and in the browser.
@@ -50,5 +56,5 @@ The builds are not code-signed, so Windows and macOS will warn the first time:
 - **Windows:** "Windows protected your PC" → **More info** → **Run anyway**.
 - **macOS:** right-click the app → **Open** → **Open** (or System Settings → Privacy & Security → Open Anyway).
 
-Boards are stored on your computer; only boards you put online leave it. AI features need your own Anthropic API key (⚙ Settings in the app).
+Signed out, boards stay on your computer. Signed in, they also sync to your account, except ones you make "only on this computer" (Ctrl+K). AI features need your own Anthropic API key (⚙ Settings in the app).
 See the [README](https://github.com/IshanG7240/better-notes#readme) for details.

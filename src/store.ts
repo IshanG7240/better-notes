@@ -376,6 +376,9 @@ const noteMoved = (id: string, said: string, at: number) => setJson("bn.moved", 
 /** a moved board's copy on this computer that nobody needs to see */
 export const putAway = (b: BoardMeta, boards: BoardMeta[]): boolean =>
   !b.cloud && !!api.cloud?.me() && moved()[b.id]?.[1] === b.updatedAt && (onlineCopies()[b.id] === "gone" || !!onlineCopyOf(b.id, boards));
+/** moved, then changed here anyway: stays in the list, so nothing in it is lost from sight */
+export const strayed = (id: string) => !!getJson("bn.strayed")[id];
+const noteStrayed = (id: string, yes: boolean) => { const { [id]: was, ...rest } = getJson("bn.strayed"); if (!!was !== yes) setJson("bn.strayed", yes ? { ...rest, [id]: "1" } : rest); };
 /** boards meant to stay on this computer */
 const keepHere = (id: string) => setJson("bn.keep", { ...getJson("bn.keep"), [id]: "1" });
 const tries = new Map<string, number>(); // (a board that can't be synced isn't tried for ever)
@@ -708,6 +711,10 @@ export const useStore = create<State>()((set, get) => ({
         ids.forEach((id) => tries.set(id, (tries.get(id) ?? 0) + 1));
         await get().copyOnline(ids);
       }
+      // once: boards copied by hand, before this was automatic. The synced board is the one; the file here stays, out of sight
+      const first = !getJson("bn.settled").v1;
+      const instead = first && !typing && !get().asking ? onlineCopyOf(get().board.id, get().boards) : undefined;
+      if (instead) await get().openBoard(instead);
       const boards = get().boards, copies = onlineCopies();
       let changed = false;
       for (const b of boards) {
@@ -716,15 +723,17 @@ export const useStore = create<State>()((set, get) => ({
         if (!here) continue;
         const was = moved()[b.id];
         const say = parts(here);
-        let same = was?.[0] === say.join();
-        if (!was && onlineCopyOf(b.id, boards)) {
+        let same = first || was?.[0] === say.join();
+        if (!same && !was && onlineCopyOf(b.id, boards)) {
           // moved before this was kept track of: out of sight only if the cloud board has everything it says
           const there = await api.boards.load(copies[b.id]);
           const has = new Set(there ? parts(there) : []);
           same = !!there && say.every((p) => has.has(p));
         }
         if (same) { noteMoved(b.id, say.join(), b.updatedAt); changed = true; }
+        if (strayed(b.id) === same) { noteStrayed(b.id, !same); changed = true; }
       }
+      if (first && !onlineCopyOf(get().board.id, get().boards)) setJson("bn.settled", { v1: "1" });
       if (changed) set({ boards: await api.boards.list() });
     } catch (e) { console.warn("boards:", (e as Error).message); } finally { settling = false; }
   },
