@@ -4,6 +4,7 @@
 - **Spaces:** boards for a team, with people who can edit or only view.
 - **Works offline too:** edits are kept on your device and merged when you're back online.
 - **Simpler:** one list of boards, fewer hints, one name for each thing (connections, snapshots, frames).
+- **Settings follow your account** (never the API key).
 - **Updates by itself** from now on (Windows installer, Linux AppImage).
 - **Synced to your devices** when you're signed in. Only you see them until you share one.
 

@@ -46,6 +46,25 @@ jobs:
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y -qq postgresql-client-17
 
+      # in parts, so any password works, and hidden from the log (which is public) part by part
+      - name: Read the connection
+        if: steps.check.outputs.skip != '1'
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          from urllib.parse import unquote
+          m = re.match(r"^postgres(?:ql)?://([^:]+):(.+)@([^@:/]+):(\d+)/([^?]+)", os.environ["SUPABASE_DB_URL"].strip())
+          if not m:
+              sys.exit("SUPABASE_DB_URL isn't a connection string like postgresql://user:password@host:5432/postgres")
+          user, pw, host, port, db = m.groups()
+          if pw.startswith("[") and pw.endswith("]"):
+              pw = pw[1:-1]
+          pw = unquote(pw)
+          print("::add-mask::" + pw)
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"PGUSER={unquote(user)}\nPGPASSWORD={pw}\nPGHOST={host}\nPGPORT={port}\nPGDATABASE={db}\nPGSSLMODE=require\n")
+          PY
+
       - name: Dump, compress, encrypt
         if: steps.check.outputs.skip != '1'
         run: |
@@ -54,10 +73,10 @@ jobs:
           day=$(date -u +%F)
           {
             # the accounts first (data only: Supabase creates the auth schema itself), so the boards' references to them restore
-            "$PGDUMP" "$SUPABASE_DB_URL" --data-only --table=auth.users --table=auth.identities
+            "$PGDUMP" --data-only --table=auth.users --table=auth.identities
             # then the app's tables (schema + data), the access rules' helper functions and who may use what
             # (restoring prints a few harmless "default privileges" and "already exists" errors)
-            "$PGDUMP" "$SUPABASE_DB_URL" --schema=public --schema=private --no-owner
+            "$PGDUMP" --schema=public --schema=private --no-owner
           } | gzip -9 | gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 -o "backup-$day.sql.gz.gpg"
           ls -l backup-*.gpg
 
@@ -75,7 +94,7 @@ jobs:
         run: |
           set -o pipefail
           gpg --batch --quiet --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" -d backup-*.sql.gz.gpg | gunzip | grep -c "^COPY public.boards"
-          mb=$(/usr/lib/postgresql/17/bin/psql "$SUPABASE_DB_URL" -Atc "select pg_database_size(current_database())/1048576")
+          mb=$(/usr/lib/postgresql/17/bin/psql -Atc "select pg_database_size(current_database())/1048576")
           echo "Database: $mb MB of 500"
           [ "$mb" -lt 400 ] || { echo "::error::The database is nearly full ($mb of 500 MB)"; exit 1; }
 
