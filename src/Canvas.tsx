@@ -126,12 +126,14 @@ export default function Canvas() {
       e.preventDefault();
       e.stopPropagation();
       markMoving();
-      // Mouse wheel or touchpad? Chromium reports one wheel notch as wheelDeltaY = ±120 whatever the display scaling, while
-      // deltaY is scaled (not a whole number at 125%), which the old "whole number >= 50" test missed: the wheel panned.
+      // Mouse wheel or touchpad? A wheel notch is a big vertical-only step. Its exact size depends on display scaling and UI zoom
+      // (120 at 133% on Wayland, about 100 with the UI zoomed to 120%, often fractional), so don't test for particular numbers.
+      // wheelDeltaY = ±120 (give or take rounding) also marks a notch, where deltaY alone is small.
       // A gesture keeps its first event's verdict (events < 200ms apart), so a fast touchpad flick never turns into a zoom.
       const raw = (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY ?? 0;
-      const wd = raw % 120 === 0 && Math.sign(raw) === -Math.sign(e.deltaY) ? raw : 0; // whole notches, pointing the same way as deltaY
-      const notch = e.deltaMode === 1 || (e.deltaX === 0 && (wd !== 0 || (Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY))));
+      const near = Math.round(raw / 120) * 120;
+      const wd = Math.abs(raw - near) <= 2 && Math.sign(near) === -Math.sign(e.deltaY) ? near : 0; // whole notches, pointing the same way as deltaY
+      const notch = e.deltaMode === 1 || (e.deltaX === 0 && (wd !== 0 || Math.abs(e.deltaY) >= 50));
       const g = wheelKind.current;
       if (e.timeStamp - g.t > 200) g.mouse = notch;
       else if (!notch) g.mouse = false;

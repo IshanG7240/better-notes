@@ -94,8 +94,8 @@ function fit(){const vw=view.clientWidth,vh=view.clientHeight;let x0=1e9,y0=1e9,
 function zoomAt(f,cx,cy){const k=Math.max(.05,Math.min(3,V.k*f)),r=k/V.k;V={k,x:cx-(cx-V.x)*r,y:cy-(cy-V.y)*r};apply()}
 // same as the app: two-finger trackpad scroll pans; pinch (arrives as ctrl+wheel) and a mouse wheel zoom
 view.addEventListener("wheel",e=>{e.preventDefault();moving();const r=view.getBoundingClientRect(),f=e.deltaMode===1?16:1;
- // a wheel notch is wheelDeltaY=±120 at any display scaling (deltaY isn't); a gesture keeps its first event's verdict
- const w0=e.wheelDeltaY||0,wd=w0%120===0&&Math.sign(w0)===-Math.sign(e.deltaY)?w0:0,notch=e.deltaMode===1||(e.deltaX===0&&(wd!==0||(Math.abs(e.deltaY)>=50&&Number.isInteger(e.deltaY))));
+ // a wheel notch is a big vertical-only step (size varies with scaling and zoom) or wheelDeltaY≈±120; a gesture keeps its first event's verdict
+ const w0=e.wheelDeltaY||0,near=Math.round(w0/120)*120,wd=Math.abs(w0-near)<=2&&Math.sign(near)===-Math.sign(e.deltaY)?near:0,notch=e.deltaMode===1||(e.deltaX===0&&(wd!==0||Math.abs(e.deltaY)>=50));
  if(e.timeStamp-W.t>200)W.mouse=notch;else if(!notch)W.mouse=false;W.t=e.timeStamp;const mouse=W.mouse;
  if(!e.ctrlKey&&!e.metaKey&&!mouse){V.x-=e.deltaX*f;V.y-=e.deltaY*f;apply();return}
  const dy=Math.max(-80,Math.min(80,e.deltaY*f));
