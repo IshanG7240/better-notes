@@ -69,4 +69,5 @@ jobs:
 
       - name: Keep the free project awake
         if: env.SUPABASE_URL != '' && env.SUPABASE_ANON_KEY != ''
-        run: curl -fsS -o /dev/null "$SUPABASE_URL/rest/v1/rpc/get_share" -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" -d '{"share_id":"0"}'
+        run: |
+          curl -fsS -o /dev/null "$SUPABASE_URL/rest/v1/rpc/get_share" -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" -d '{"share_id":"0"}'
