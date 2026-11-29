@@ -1,3 +1,4 @@
+import { api } from "./api";
 import { create } from "zustand";
 import {
   applyEdgeChanges,
@@ -44,7 +45,7 @@ import { flowEdges, isLinkType, type LinkType } from "./linktypes";
 
 const uid = () => crypto.randomUUID().slice(0, 8);
 
-const filePrefs: Record<string, unknown> = (() => { try { return window.api.prefs.all(); } catch { return {}; } })();
+const filePrefs: Record<string, unknown> = (() => { try { return api.prefs.all(); } catch { return {}; } })();
 function pref<T>(key: string, def: T): T {
   if (key in filePrefs) return filePrefs[key] as T;
   try {
@@ -57,7 +58,7 @@ function pref<T>(key: string, def: T): T {
 }
 function setPref(key: string, v: unknown) {
   filePrefs[key] = v;
-  try { window.api.prefs.set(key, v); } catch { /* ignore */ }
+  try { api.prefs.set(key, v); } catch { /* ignore */ }
 }
 
 const arrow = { type: MarkerType.ArrowClosed, color: "#7b8494" };
@@ -276,7 +277,7 @@ const savedSig = new Map<string, string>();
 export async function persistBoard(b: Board): Promise<boolean> {
   const sig = boardSig(b);
   if (savedSig.get(b.id) === sig) return false;
-  await window.api.boards.save({ ...b, updatedAt: Date.now() });
+  await api.boards.save({ ...b, updatedAt: Date.now() });
   savedSig.set(b.id, sig);
   return true;
 }
@@ -284,7 +285,7 @@ export async function persistBoard(b: Board): Promise<boolean> {
 /** An AI turn belongs to the board it started on: stop it (and its spending) before leaving that board. */
 async function stopAskForSwitch(get: () => State) {
   if (!get().asking) return;
-  await window.api.ai.cancel?.();
+  await api.ai.cancel?.();
   useStore.setState({ note: "Stopped the running assistant turn because you switched boards." });
 }
 
@@ -481,38 +482,38 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   async init() {
-    const settings = await window.api.settings.get();
-    set({ settings, usage: await window.api.usage.get() });
-    let boards = await window.api.boards.list();
+    const settings = await api.settings.get();
+    set({ settings, usage: await api.usage.get() });
+    let boards = await api.boards.list();
     let guide: Board | null = null;
     if (!pref("guideSeeded", false)) {
       // one-time (first launch, or the first launch after an update): the Getting started board, opened
       setPref("guideSeeded", true);
       guide = { id: uid(), name: GUIDE_NAME, ...guideBoard(), updatedAt: Date.now() + 2000 };
-      await window.api.boards.save(guide);
+      await api.boards.save(guide);
       if (boards.length) set({ note: "New: a Getting started board (in the sidebar), and press ? any time for help." });
-      boards = await window.api.boards.list();
+      boards = await api.boards.list();
     }
     if (!boards.length) {
       const b: Board = { id: uid(), name: "My first board", ...welcome(), updatedAt: Date.now() };
-      await window.api.boards.save(b);
-      boards = await window.api.boards.list();
+      await api.boards.save(b);
+      boards = await api.boards.list();
     }
-    let first = await window.api.boards.load(boards[0].id);
+    let first = await api.boards.load(boards[0].id);
     let seeded = false;
     if (!pref("sampleSeeded", false)) {
       // one-time: add the sample board and open it
       setPref("sampleSeeded", true);
       const sb: Board = { id: uid(), name: "Sample · Food-delivery architecture", ...sampleBoard(), updatedAt: Date.now() + 1000 };
-      await window.api.boards.save(sb);
-      boards = await window.api.boards.list();
+      await api.boards.save(sb);
+      boards = await api.boards.list();
       first = sb;
       seeded = true;
     }
     if (guide) { first = guide; seeded = true; set({ fitOnly: ["gf0", "gf1"] }); }
     set((st) => ({ boards, board: first!, fitTick: st.fitTick + 1 }));
     if (seeded) setTimeout(() => get().organizeLayout("space", true, []), 1200); // sample positions predate the wider default cards
-    if (!settings.hasKey && !window.api.web) set({ modal: "settings" }); // the web version has no AI yet: nothing to set up
+    if (!settings.hasKey && !api.web) set({ modal: "settings" }); // the web version has no AI yet: nothing to set up
   },
 
   setModal: (modal) => set({ modal }),
@@ -521,55 +522,55 @@ export const useStore = create<State>()((set, get) => ({
 
   async saveNow() {
     await persistBoard(get().board);
-    set({ boards: await window.api.boards.list() });
+    set({ boards: await api.boards.list() });
   },
   async newBoard() {
     await stopAskForSwitch(get);
     await get().saveNow();
     const b: Board = { id: uid(), name: "Untitled", nodes: [], edges: [], updatedAt: Date.now() };
-    await window.api.boards.save(b);
-    set({ board: b, boards: await window.api.boards.list() });
+    await api.boards.save(b);
+    set({ board: b, boards: await api.boards.list() });
   },
   async addGuideBoard() {
     await stopAskForSwitch(get);
     await get().saveNow();
     const gb: Board = { id: uid(), name: GUIDE_NAME, ...guideBoard(), updatedAt: Date.now() };
-    await window.api.boards.save(gb);
+    await api.boards.save(gb);
     set((st) => ({ board: gb, modal: null, fitOnly: ["gf0", "gf1"], fitTick: st.fitTick + 1 }));
-    set({ boards: await window.api.boards.list() });
+    set({ boards: await api.boards.list() });
     setTimeout(() => get().organizeLayout("space", true, []), 1200);
   },
   async addSampleBoard() {
     await stopAskForSwitch(get);
     await get().saveNow();
     const sb: Board = { id: uid(), name: "Sample · Food-delivery architecture", ...sampleBoard(), updatedAt: Date.now() };
-    await window.api.boards.save(sb);
+    await api.boards.save(sb);
     set((st) => ({ board: sb, boards: st.boards, fitTick: st.fitTick + 1 }));
-    set({ boards: await window.api.boards.list() });
+    set({ boards: await api.boards.list() });
     setTimeout(() => get().organizeLayout("space", true, []), 1200);
   },
   async openBoard(id) {
     if (id === get().board.id) return;
     await stopAskForSwitch(get);
     await get().saveNow();
-    const b = await window.api.boards.load(id);
+    const b = await api.boards.load(id);
     if (b) set((st) => ({ board: b, fitTick: st.fitTick + 1 }));
   },
   async setBoardGroup(id, name) {
-    await window.api.boards.setGroup(id, name);
-    set({ boards: await window.api.boards.list() });
+    await api.boards.setGroup(id, name);
+    set({ boards: await api.boards.list() });
   },
   async deleteBoard(id) {
     if (id === get().board.id) await stopAskForSwitch(get);
-    await window.api.boards.remove(id);
-    window.api.chat.kill(id);
-    let boards = await window.api.boards.list();
+    await api.boards.remove(id);
+    api.chat.kill(id);
+    let boards = await api.boards.list();
     if (!boards.length) {
       const b: Board = { id: uid(), name: "Untitled", nodes: [], edges: [], updatedAt: Date.now() };
-      await window.api.boards.save(b);
-      boards = await window.api.boards.list();
+      await api.boards.save(b);
+      boards = await api.boards.list();
     }
-    if (id === get().board.id) set({ board: (await window.api.boards.load(boards[0].id))! });
+    if (id === get().board.id) set({ board: (await api.boards.load(boards[0].id))! });
     set({ boards });
   },
   rename: (name) => set((s) => ({ board: { ...s.board, name } })),
@@ -1272,12 +1273,12 @@ export const useStore = create<State>()((set, get) => ({
   loadAsk(boardId) {
     let log: AskEntry[] = [];
     try {
-      log = window.api.chats.load(boardId)?.ask ?? JSON.parse(localStorage.getItem("askLog:" + boardId) ?? "[]");
+      log = api.chats.load(boardId)?.ask ?? JSON.parse(localStorage.getItem("askLog:" + boardId) ?? "[]");
     } catch { /* ignore */ }
     set({ askLog: log, asking: false, askLive: [] });
   },
   clearAsk() {
-    try { localStorage.removeItem("askLog:" + get().board.id); window.api.chats.save(get().board.id, "ask", []); } catch { /* ignore */ }
+    try { localStorage.removeItem("askLog:" + get().board.id); api.chats.save(get().board.id, "ask", []); } catch { /* ignore */ }
     set({ askLog: [] });
   },
   async ask(q, opts = {}) {
@@ -1292,7 +1293,7 @@ export const useStore = create<State>()((set, get) => ({
     const selectedIds = opts.selectedIds ?? rewriteTargets(board).map((n) => n.id); // selected cards + the cards inside selected frames
     const boardId = board.id;
     const label = opts.label ?? question;
-    const save = (log: AskEntry[]) => { try { window.api.chats.save(boardId, "ask", log); } catch { /* ignore */ } };
+    const save = (log: AskEntry[]) => { try { api.chats.save(boardId, "ask", log); } catch { /* ignore */ } };
     const fail = (msg: string) => {
       if (get().board.id !== boardId) {
         run = null;
@@ -1309,9 +1310,9 @@ export const useStore = create<State>()((set, get) => ({
     set({ askStream: "", askUndo: null, asking: true, busy: mode === "ask" ? "Thinking…" : label, askPending: label, askOpen: true, askLive: ["Reading the board…"], error: null, note: null });
     let res;
     try {
-      if (!window.api.ai.agent) throw new Error("The app's background process is out of date. Quit and restart Better Notes.");
+      if (!api.ai.agent) throw new Error("The app's background process is out of date. Quit and restart Better Notes.");
       res = await Promise.race([
-        window.api.ai.agent({ question, mode, guided: !!opts.guided, text: opts.text, detail: opts.detail, arrange: opts.arrange, autonomy: get().agentMode, boardId: board.id, board: { ...serialize(board), groups }, selectedIds, history: get().askLog.filter((e) => !e.error).slice(-8).map((e) => ({ q: e.full ?? e.q, a: e.a, changes: e.changes })) }),
+        api.ai.agent({ question, mode, guided: !!opts.guided, text: opts.text, detail: opts.detail, arrange: opts.arrange, autonomy: get().agentMode, boardId: board.id, board: { ...serialize(board), groups }, selectedIds, history: get().askLog.filter((e) => !e.error).slice(-8).map((e) => ({ q: e.full ?? e.q, a: e.a, changes: e.changes })) }),
         new Promise<never>((_, rej) => setTimeout(() => rej(new Error("No response after 3 minutes. If the app was updated, quit and restart it, then try again.")), 180000)),
       ]);
     } catch (err) {
@@ -1352,7 +1353,7 @@ export const useStore = create<State>()((set, get) => ({
   },
   async cancelAsk() {
     if (!get().asking) return;
-    await window.api.ai.cancel?.();
+    await api.ai.cancel?.();
   },
   async makeDoc(kind) {
     await get().ask(`Write a ${kind || "structured"} document from this board.`, { mode: "doc", label: `Write a document: ${kind || "structured"}` });
@@ -1360,8 +1361,8 @@ export const useStore = create<State>()((set, get) => ({
   closeDoc: () => set({ doc: null }),
 
   async saveSettings(p) {
-    await window.api.settings.set(p);
-    set({ settings: await window.api.settings.get(), usage: await window.api.usage.get(), modal: null });
+    await api.settings.set(p);
+    set({ settings: await api.settings.get(), usage: await api.usage.get(), modal: null });
   },
 }));
 

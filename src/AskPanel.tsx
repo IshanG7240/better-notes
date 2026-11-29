@@ -1,3 +1,4 @@
+import { api } from "./api";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { Rich } from "./ChatPanel";
@@ -43,7 +44,7 @@ export default function AskPanel() {
 
   useEffect(() => useStore.getState().loadAsk(boardId), [boardId]);
   useEffect(() => {
-    window.api.ai.onProgress((p) => {
+    api.ai.onProgress((p) => {
       if (p.apply) useStore.getState().applyAgentOps(p.apply);
       if (p.stream !== undefined) useStore.setState({ askStream: p.stream });
       const t = p.text;

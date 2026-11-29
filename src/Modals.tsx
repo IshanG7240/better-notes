@@ -1,3 +1,4 @@
+import { api } from "./api";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { rewriteTargets, useStore } from "./store";
 import { THEMES, type AskAction, type Theme } from "./types";
@@ -201,7 +202,7 @@ export function SettingsModal() {
   const [budget, setBudget] = useState(String(settings.budget));
   const TABS = [
     ["ai", "sparkle", "AI & usage"], ["canvas", "canvas", "Canvas"], ["input", "hand", "Touchpad & mouse"], ["look", "type", "Appearance"],
-    ...(window.api.web ? [["account", "user", window.api.account ? "Account" : "Your boards"] as const] : []),
+    ...(api.web ? [["account", "user", api.account ? "Account" : "Your boards"] as const] : []),
   ] as const;
   return (
     <div className="overlay" onMouseDown={() => setModal(null)}>
@@ -220,7 +221,7 @@ export function SettingsModal() {
                 <div className="set-row">
                   <div className="top"><span className="nm">Anthropic API key</span>{settings.hasKey && <span className="ok">● saved</span>}</div>
                   <input type="password" value={key} placeholder={settings.hasKey ? "Leave blank to keep the current key" : "sk-ant-…"} onChange={(e) => setKey(e.target.value)} />
-                  {window.api.web ? (
+                  {api.web ? (
                     <p className="hint">Stored only in this browser (never in your account) and sent only to Anthropic. Each browser you use needs it once; signing out removes it. Get one at console.anthropic.com.</p>
                   ) : (
                     <p className="hint">Stored only on this laptop (OS keyring when available). Used by the toolbar's AI actions; the Claude chat panel uses your own Claude login.</p>

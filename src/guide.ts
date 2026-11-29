@@ -1,3 +1,4 @@
+import { api } from "./api";
 import { CARD_W, FRAME_PAD } from "./layout";
 import type { Board, CardNodeT, FrameNodeT, Kind } from "./types";
 
@@ -112,9 +113,9 @@ const SECTIONS: [string, C[]][] = [
     ]],
   ]],
   ["6 · Good to know", [
-    ["note", window.api?.account ? "Your notes are saved to your account" : window.api?.web ? "Your notes stay in this browser" : "Your notes stay on this computer", [
+    ["note", api?.account ? "Your notes are saved to your account" : api?.web ? "Your notes stay in this browser" : "Your notes stay on this computer", [
       "Boards save automatically",
-      window.api?.account ? "**Share** makes a read-only link you can send to anyone" : "**Share** saves a read-only web page you can send to anyone",
+      api?.account ? "**Share** makes a read-only link you can send to anyone" : "**Share** saves a read-only web page you can send to anyone",
     ]],
     ["note", "Handy keys", [
       "Ctrl+F search · Ctrl+K command palette · F2 rename the board",

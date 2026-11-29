@@ -47,18 +47,24 @@ export type View = "canvas" | "outline";
 export type LineMode = "all" | "focus" | "selected" | "off";
 export type EdgeStyle = "curve" | "step" | "line";
 
+/** what decides card sizes. On a shared board it belongs to the board, so cards are the same size for everyone */
+export interface Look { cardW: number; fs: number; font: "sans" | "serif" | "mono" }
 export interface Board {
   id: string;
   name: string;
   nodes: AppNode[];
   edges: NoteEdge[];
   updatedAt: number;
+  look?: Look;
 }
+export type Role = "owner" | "editor" | "viewer";
 export interface BoardMeta {
   id: string;
   name: string;
   updatedAt: number;
   group?: string;
+  /** set for online boards only: what you may do with it, and where it lives */
+  cloud?: { role: Role; groupId?: string; mine: boolean; owner?: string; shared: boolean };
 }
 
 export interface AgentResult {

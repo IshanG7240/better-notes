@@ -1,3 +1,4 @@
+import { api } from "../api";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
 import type { Board } from "../types";
@@ -5,7 +6,7 @@ import { download } from "./backend";
 
 /** Settings → Account (web version): who is signed in, moving boards in and out, shared links, deleting the account. */
 export function AccountTab() {
-  const acct = window.api.account;
+  const acct = api.account;
   const boards = useStore((s) => s.boards);
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
@@ -38,18 +39,18 @@ export function AccountTab() {
         let id = typeof b.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(b.id) ? b.id : "";
         if (!id || have.has(id)) id = crypto.randomUUID().slice(0, 8);
         have.add(id);
-        await window.api.boards.save({ ...b, id, name: String(b.name || f.name.replace(/\.json$/i, "")), updatedAt: Date.now() } as Board);
+        await api.boards.save({ ...b, id, name: String(b.name || f.name.replace(/\.json$/i, "")), updatedAt: Date.now() } as Board);
         n++;
       }
     }
-    useStore.setState({ boards: await window.api.boards.list() });
+    useStore.setState({ boards: await api.boards.list() });
     return `Imported ${n} board${n === 1 ? "" : "s"}.` + (skipped.length ? ` Skipped (not a board file): ${[...new Set(skipped)].join(", ")}.` : "");
   });
 
   const exportAll = () => run("export", async () => {
     const all = [];
     for (const m of useStore.getState().boards) {
-      const b = await window.api.boards.load(m.id);
+      const b = await api.boards.load(m.id);
       if (b) all.push({ ...b, group: m.group });
     }
     download(`better-notes-${new Date().toLocaleDateString("en-CA")}.json`, JSON.stringify({ app: "better-notes", exportedAt: new Date().toISOString(), boards: all }, null, 1), "application/json");

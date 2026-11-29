@@ -1,3 +1,4 @@
+import { api } from "./api";
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -21,25 +22,25 @@ function TerminalView() {
   const fit = useRef<FitAddon | null>(null);
   const [ended, setEnded] = useState(false);
   const [nonce, setNonce] = useState(0);
-  const dirs = () => ((window.api.prefs.all().chatDirs as Record<string, string> | undefined) ?? {});
+  const dirs = () => ((api.prefs.all().chatDirs as Record<string, string> | undefined) ?? {});
   const [dir, setDirState] = useState<string>(() => dirs()[boardId] ?? "");
   useEffect(() => setDirState(dirs()[boardId] ?? ""), [boardId]);
   const setDir = (d: string) => {
     const all = { ...dirs() };
     if (d) all[boardId] = d; else delete all[boardId];
-    window.api.prefs.all().chatDirs = all;
-    window.api.prefs.set("chatDirs", all);
+    api.prefs.all().chatDirs = all;
+    api.prefs.set("chatDirs", all);
     setDirState(d);
   };
   const pick = async () => {
-    const d = await window.api.chat.pickDir(dir || undefined);
+    const d = await api.chat.pickDir(dir || undefined);
     if (!d || d === dir) return;
-    await window.api.chat.kill(boardId); // a session keeps the folder it started in, so start a fresh one there
+    await api.chat.kill(boardId); // a session keeps the folder it started in, so start a fresh one there
     setDir(d);
     setNonce((n) => n + 1);
   };
   const clearDir = async () => {
-    await window.api.chat.kill(boardId);
+    await api.chat.kill(boardId);
     setDir("");
     setNonce((n) => n + 1);
   };
@@ -63,13 +64,13 @@ function TerminalView() {
     term.current = t;
     fit.current = f;
     f.fit();
-    const offData = window.api.chat.onData((d) => t.write(d));
-    const offExit = window.api.chat.onExit(() => setEnded(true));
-    t.onData((d) => window.api.chat.write(d));
+    const offData = api.chat.onData((d) => t.write(d));
+    const offExit = api.chat.onExit(() => setEnded(true));
+    t.onData((d) => api.chat.write(d));
     const ro = new ResizeObserver(() => {
       try {
         f.fit();
-        window.api.chat.resize(t.cols, t.rows);
+        api.chat.resize(t.cols, t.rows);
       } catch {}
     });
     ro.observe(host.current!);
@@ -77,7 +78,7 @@ function TerminalView() {
       ro.disconnect();
       offData();
       offExit();
-      window.api.chat.close();
+      api.chat.close();
       t.dispose();
     };
   }, []);
@@ -88,7 +89,7 @@ function TerminalView() {
     setEnded(false);
     t.reset();
     fit.current?.fit();
-    window.api.chat.open({ boardId, cols: t.cols, rows: t.rows, dir: dir || undefined });
+    api.chat.open({ boardId, cols: t.cols, rows: t.rows, dir: dir || undefined });
   }, [boardId, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -101,7 +102,7 @@ function TerminalView() {
     t.options.fontSize = Math.round(13 * fontScale);
     try {
       fit.current?.fit();
-      window.api.chat.resize(t.cols, t.rows);
+      api.chat.resize(t.cols, t.rows);
     } catch {}
   }, [fontScale]);
 
@@ -118,7 +119,7 @@ function TerminalView() {
           className="quiet"
           title="Kill this board's Claude session and start a fresh one"
           onClick={async () => {
-            await window.api.chat.kill(boardId);
+            await api.chat.kill(boardId);
             setNonce((n) => n + 1);
           }}
         >
@@ -143,14 +144,14 @@ type Conv = { sessionId: string; started: boolean; msgs: Msg[] };
 const key = (id: string) => `bn.chat.${id}`;
 const loadConv = (id: string): Conv => {
   try {
-    const v = (window.api.chats.load(id)?.claude as Conv | undefined) ?? JSON.parse(localStorage.getItem(key(id)) ?? "");
+    const v = (api.chats.load(id)?.claude as Conv | undefined) ?? JSON.parse(localStorage.getItem(key(id)) ?? "");
     if (v?.sessionId) return v;
   } catch {}
   return { sessionId: crypto.randomUUID(), started: false, msgs: [] };
 };
 const saveConv = (id: string, c: Conv) => {
   try {
-    window.api.chats.save(id, "claude", c);
+    api.chats.save(id, "claude", c);
   } catch {}
 };
 
@@ -221,7 +222,7 @@ function ChatView() {
 
   useEffect(
     () =>
-      window.api.chatcli.onEvent((e) => {
+      api.chatcli.onEvent((e) => {
         if (e.kind === "delta") {
           update((c) => {
             const m = [...c.msgs];
@@ -257,7 +258,7 @@ function ChatView() {
     update((x) => ({ ...x, msgs: [...x.msgs, { role: "user", text: t }] }));
     setText("");
     setRunning(true);
-    const ok = await window.api.chatcli.send({ boardId, boardName, text: t, sessionId: c.sessionId, resume: c.started, selection: sel });
+    const ok = await api.chatcli.send({ boardId, boardName, text: t, sessionId: c.sessionId, resume: c.started, selection: sel });
     if (!ok) setRunning(false);
   };
 
@@ -318,7 +319,7 @@ function ChatView() {
             }}
           />
           {running ? (
-            <button className="send" title="Stop" onClick={() => window.api.chatcli.stop()}><Icon name="stop" /></button>
+            <button className="send" title="Stop" onClick={() => api.chatcli.stop()}><Icon name="stop" /></button>
           ) : (
             <button className="send primary" disabled={!text.trim()} title="Send" onClick={() => send(text)}><Icon name="send" /></button>
           )}

@@ -1,3 +1,4 @@
+import { api } from "./api";
 import viewer from "./share-viewer.html?raw";
 import { CARD_W, frameSize, parentMap } from "./layout";
 import { FRAME_COLORS } from "./FrameNode";
@@ -33,8 +34,8 @@ export function buildShareHtml(): { name: string; html: string } {
 export async function shareBoard() {
   const { board } = useStore.getState();
   const { name, html } = buildShareHtml();
-  if (window.api.account) await persistBoard(board); // a shared link points at a saved board
-  const res = await window.api.share.save(name, html, board.id);
+  if (api.account) await persistBoard(board); // a shared link points at a saved board
+  const res = await api.share.save(name, html, board.id);
   if (res.ok && res.url) {
     const copied = await navigator.clipboard?.writeText(res.url).then(() => true, () => false);
     useStore.setState({ note: `${copied ? "Link copied" : "Share link"}: ${res.url} · Anyone with the link can view this board as it is now; share again after changes. Stop sharing in Settings → Account.` });

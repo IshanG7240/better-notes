@@ -1,3 +1,4 @@
+import { api } from "./api";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -178,7 +179,7 @@ function TopBar() {
         ))}
       </div>
       <button className="ghostbtn iconbtn" onClick={() => s.setModal("settings")} title={`Settings · ${s.settings.model}`}><Icon name="settings" size={22} /></button>
-      {!window.api.web && <button className={`ghostbtn${s.chatOpen ? " active" : ""}`} onClick={() => s.setPanel({ chatOpen: !s.chatOpen })} title="Claude Code panel">Claude</button>}
+      {!api.web && <button className={`ghostbtn${s.chatOpen ? " active" : ""}`} onClick={() => s.setPanel({ chatOpen: !s.chatOpen })} title="Claude Code panel">Claude</button>}
     </header>
   );
 }
@@ -211,11 +212,11 @@ export default function App() {
 
   // window is closing: write the current board first, then tell the main process it may go
   useEffect(() => {
-    window.api.lifecycle.onFlush(async () => {
+    api.lifecycle.onFlush(async () => {
       try {
         if (ready.current) await persistBoard(useStore.getState().board);
       } finally {
-        window.api.lifecycle.flushed();
+        api.lifecycle.flushed();
       }
     });
   }, []);
@@ -231,13 +232,13 @@ export default function App() {
       t = setTimeout(() => {
         const b = { ...useStore.getState().board, updatedAt: Date.now() };
         persistBoard(useStore.getState().board).then(async (wrote) => {
-          if (wrote) useStore.setState({ boards: await window.api.boards.list() });
+          if (wrote) useStore.setState({ boards: await api.boards.list() });
         });
         // skip the IPC round-trip + disk write when the snapshot is identical
         const json = JSON.stringify({ name: b.name, nodes: b.nodes, edges: b.edges }, null, 2);
         if (b.id + json === lastSync) return;
         lastSync = b.id + json;
-        window.api.workspace.sync(b.id, toMarkdown(b.name, b.nodes, b.edges), json);
+        api.workspace.sync(b.id, toMarkdown(b.name, b.nodes, b.edges), json);
       }, 700);
     });
     return () => { clearTimeout(t); unsub(); };
@@ -261,7 +262,7 @@ export default function App() {
             <Toasts />
           </div>
         </main>
-        {chatOpen && !window.api.web && (
+        {chatOpen && !api.web && (
           <>
             <Resizer side="right" width={chatW} min={300} max={900} onChange={(w) => setPanel({ chatW: w })} />
             <div style={{ width: chatW }} className="panel-wrap"><ChatPanel /></div>

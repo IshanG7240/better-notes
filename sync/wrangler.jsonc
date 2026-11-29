@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "better-notes-sync",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // one object per board; the free plan needs the SQLite kind
+  "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "BoardRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BoardRoom"] }],
+  "observability": { "enabled": true },
+  // Public values (the same ones the app is built with). There is no secret key: the database decides everything
+  // from the connecting person's own token. Set them before deploying; docs/web-setup.md shows how.
+  "vars": { "SUPABASE_URL": "", "SUPABASE_ANON_KEY": "" }
+}
