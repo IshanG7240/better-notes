@@ -4,7 +4,7 @@ import "./styles.css";
 import { ensureApi } from "./webapi";
 
 const root = document.getElementById("root")!;
-// The app (and its store, which reads preferences as it loads) is only imported once window.api is ready:
+// The app (and its store, which reads preferences as it loads) is only imported once its bridge (src/api.ts) is ready:
 // in a browser that can mean signing in first.
 ensureApi(root)
   .then(async () => {

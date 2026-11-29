@@ -1,4 +1,4 @@
-import type { Board, BoardMeta, Bucket, UsageSummary } from "../types";
+import type { Board, BoardMeta, Bucket, Cloud, UsageSummary } from "../types";
 import { runAI } from "./ai";
 
 /**
@@ -20,6 +20,9 @@ export interface Backend {
   usage: { get(): UsageData; set(d: UsageData): void };
   share(name: string, html: string, boardId?: string): Promise<{ ok: boolean; url?: string; error?: string }>;
   account?: NonNullable<Window["api"]["account"]>;
+  cloud?: Cloud;
+  /** other boards of the same online group, for the assistant */
+  siblings?(id: string): Promise<{ name: string; boards: Board[] } | null>;
   /** something is still being written (the page warns before it is closed) */
   busy(): boolean;
 }
@@ -65,6 +68,7 @@ export function makeApi(be: Backend): Window["api"] {
   return {
     web: true,
     account: be.account,
+    cloud: be.cloud,
     share: { save: (name, html, boardId) => be.share(name, html, boardId) },
     prefs: { all: () => be.prefs, set: (k, v) => be.setPref(k, v) },
     chats: { load: (id) => be.chats.load(safeId(id)), save: (id, part, v) => be.chats.save(safeId(id), part, v) },
@@ -93,7 +97,7 @@ export function makeApi(be: Backend): Window["api"] {
         const ctl = (abort = new AbortController());
         try {
           const cfg = { apiKey: apiKey(), ...be.settings.get(), browser: true as const };
-          const r = await runAI(req as Record<string, unknown>, cfg, be.boards, (p) => progress.forEach((cb) => cb(p as never)), ctl.signal);
+          const r = await runAI(req as Record<string, unknown>, cfg, be, (p) => progress.forEach((cb) => cb(p as never)), ctl.signal);
           return { ok: true, data: r.data, usage: record(r.last) } as Awaited<ReturnType<Window["api"]["ai"]["agent"]>>;
         } catch (err) {
           return { ok: false, error: ctl.signal.aborted ? "Stopped." : (err as Error)?.message || String(err) };

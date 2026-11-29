@@ -1,205 +1,202 @@
-import { createClient, type PostgrestError, type Session, type SupabaseClient } from "@supabase/supabase-js";
-import type { Board, BoardMeta } from "../types";
-import { DEFAULT_SETTINGS, bucket, type Backend, type UsageData } from "./backend";
-import { showLogin } from "./Login";
+import type { PostgrestError, SupabaseClient, User } from "@supabase/supabase-js";
+import type { Board, BoardMeta, Cloud, GroupMeta, Me, Role, Target } from "../types";
 
 /**
- * Boards, chats, settings and preferences kept in the user's Supabase account. The browser talks to the database
- * directly; row level security (supabase/migrations) makes sure each account only ever reaches its own rows.
+ * Online boards and the people on them, for the web version and the desktop app alike. Lists, invites and permissions
+ * go straight to the database, where row level security and the functions in supabase/migrations decide; a board's
+ * content goes through the live sync server (src/live, sync/).
  */
+export interface CloudConfig { url: string; key: string; sync: string; site: string }
+/** what the app was built with; null: no cloud (everything stays on this computer) */
+export function cloudConfig(): CloudConfig | null {
+  const e = import.meta.env as Record<string, string | undefined>;
+  const url = e.VITE_SUPABASE_URL, key = e.VITE_SUPABASE_ANON_KEY, sync = e.VITE_SYNC_URL;
+  if (!url || !key) return null;
+  if (!sync) { console.warn("VITE_SYNC_URL is not set: online boards are off."); return null; }
+  return { url, key, sync: sync.replace(/\/$/, ""), site: (e.VITE_SITE_URL ?? "").replace(/\/?$/, "/") };
+}
 
-/** Tell the user something went wrong, through the app's own toast (the store loads after this module). */
-const report = (msg: string) => { import("../store").then(({ useStore }) => useStore.setState({ error: msg })).catch(() => console.error(msg)); };
-/** Postgres / PostgREST errors are final; anything else (no network, timeouts) is worth retrying. */
-const transient = (e: PostgrestError) => !/^(\d|PGRST)/.test(e.code ?? "");
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export interface CloudKit {
+  cloud: Cloud;
+  list(): Promise<BoardMeta[]>;
+  load(id: string): Promise<Board | null>;
+  /** other boards of the same group, for the assistant */
+  siblings(id: string): Promise<{ name: string; boards: Board[] } | null>;
+  share(html: string, boardId: string): Promise<{ ok: boolean; url?: string; error?: string }>;
+  shares(): Promise<{ boardId: string; url: string }[]>;
+  unshare(boardId: string): Promise<void>;
+  deleteAccount(): Promise<void>;
+  uid: string;
+}
 
-export async function connectCloud(url: string, key: string, root: HTMLElement): Promise<Backend> {
-  const sb = createClient(url, key, { auth: { flowType: "pkce", storageKey: "bn-auth", detectSessionInUrl: true, persistSession: true, autoRefreshToken: true } });
-  let session: Session | null = (await sb.auth.getSession()).data.session;
-  // back from a sign-in link or Google/GitHub: drop ?code=… from the address bar
-  const q = new URLSearchParams(location.search);
-  const urlError = q.get("error_description");
-  if (q.has("code") || q.has("error")) history.replaceState(null, "", location.pathname);
-  if (!session) session = await showLogin(sb, root, urlError);
-  sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") location.reload(); });
-  const uid = session.user.id;
+const transient = (e: PostgrestError) => !/^(\d|PGRST|P0)/.test(e.code ?? "");
+const readable = (e: { message: string; code?: string }) =>
+  transient(e as PostgrestError) ? "Couldn't reach the server. Check your connection and try again." : e.message;
+const timeout = <T>(p: PromiseLike<T>, ms: number) => Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error("The server didn't answer.")), ms))]);
 
-  // (retried: right after signing in the first request can be refused with "JWT issued at future" when clocks differ slightly)
-  const loadStart = async () => {
-    const [prof, chatRows] = await Promise.all([
-      sb.from("profiles").select("settings,prefs,usage").maybeSingle(),
-      sb.from("chats").select("board_id,data"),
-    ]);
-    if (prof.error) throw new Error(prof.error.message);
-    if (chatRows.error) throw new Error(chatRows.error.message);
-    return [prof, chatRows] as const;
+export function makeCloud(sb: SupabaseClient, user: Pick<User, "id" | "email" | "user_metadata">, cfg: CloudConfig, how: { signIn(): void; signOut(): Promise<void> }): CloudKit {
+  const uid = user.id;
+  const cacheKey = `bn.cloud:${uid}`;
+  let cache: { boards: BoardMeta[]; groups: GroupMeta[]; me: Me } = {
+    boards: [], groups: [],
+    me: { uid, email: user.email ?? (user.user_metadata?.user_name as string) ?? "your account", username: "", name: String(user.user_metadata?.full_name ?? user.user_metadata?.name ?? ""), color: 0 },
   };
-  const [prof, chatRows] = await loadStart().catch(() => sleep(1500).then(loadStart)).catch(() => sleep(3000).then(loadStart));
+  try { cache = { ...cache, ...JSON.parse(localStorage.getItem(cacheKey) ?? "{}") }; } catch { /* first time */ }
+  const keep = () => { try { localStorage.setItem(cacheKey, JSON.stringify(cache)); } catch { /* full */ } };
+  let offline = false;
 
-  // ---- profile (settings, preferences, usage): one row, written a moment after the last change ----
-  const profile = {
-    settings: { ...DEFAULT_SETTINGS, ...(prof.data?.settings ?? {}) } as typeof DEFAULT_SETTINGS,
-    prefs: (prof.data?.prefs ?? {}) as Record<string, unknown>,
-    usage: { total: bucket(), days: {}, ...(prof.data?.usage ?? {}) } as UsageData,
+  const rpc = async <T,>(fn: string, args: Record<string, unknown> = {}): Promise<T> => {
+    const { data, error } = await sb.rpc(fn, args);
+    if (error) throw new Error(readable(error));
+    return data as T;
   };
-  let profTimer: ReturnType<typeof setTimeout> | undefined;
-  let profWaiting = false;
-  let profWriting = 0;
-  const saveProfile = () => {
-    clearTimeout(profTimer);
-    profWaiting = true;
-    profTimer = setTimeout(async () => {
-      profWaiting = false;
-      profWriting++;
-      const { error } = await sb.from("profiles").upsert({ user_id: uid, ...profile });
-      profWriting--;
-      if (error) { if (transient(error)) saveProfile(); else report("Couldn't save your settings: " + error.message); }
-    }, 800);
-  };
-
-  // ---- chats: all loaded up front (the app reads them synchronously), each written a moment after it changes ----
-  const chats = new Map<string, Record<string, unknown>>((chatRows.data ?? []).map((r) => [r.board_id, r.data]));
-  const chatTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  const saveChat = (id: string) => {
-    clearTimeout(chatTimers.get(id));
-    const t = setTimeout(async () => {
-      const { error } = await sb.from("chats").upsert({ user_id: uid, board_id: id, data: chats.get(id) ?? {} });
-      if (chatTimers.get(id) === t) chatTimers.delete(id); // (a newer change may have queued another write meanwhile)
-      if (error && transient(error)) saveChat(id);
-    }, 1000);
-    chatTimers.set(id, t);
-  };
-
-  // ---- boards: saves of one board run one after another; each carries the version it was based on ----
-  const versions = new Map<string, number>(); // board id -> version this tab last loaded or wrote
-  const stale = new Set<string>(); // changed elsewhere since we loaded it: stop writing until it is reloaded
-  const latest = new Map<string, Board>(); // newest copy waiting to be written
-  const running = new Map<string, Promise<void>>();
-
-  async function write(b: Board): Promise<"ok" | "retry" | "stop"> {
-    const row = { name: b.name ?? "", data: b, updated_at: Math.round(b.updatedAt) };
-    const v = versions.get(b.id);
-    if (v === undefined) {
-      const { data, error } = await sb.from("boards").insert({ id: b.id, ...row }).select("version").single();
-      if (!error) { versions.set(b.id, data.version); return "ok"; }
-      if (error.code !== "23505") return transient(error) ? "retry" : (report("Couldn't save the board: " + error.message), "stop");
-      // already there (made in another tab or device): fall through to the stale-copy handling below
-    } else {
-      const { data, error } = await sb.from("boards").update({ ...row, version: v + 1 }).eq("id", b.id).eq("version", v).select("version");
-      if (error) return transient(error) ? "retry" : (report("Couldn't save the board: " + error.message), "stop");
-      if (data.length) { versions.set(b.id, v + 1); return "ok"; }
-    }
-    stale.add(b.id);
-    report(`"${b.name || "This board"}" was changed in another tab or on another device, so this copy is no longer being saved. Reload the page to get the latest version.`);
-    return "stop";
+  async function refresh(): Promise<void> {
+    type B = { id: string; name: string; updated_at: number; role: Role; group_id: string | null; group_name: string | null; owner_name: string | null; mine: boolean; shared: boolean };
+    const [b, g, p] = await timeout(Promise.all([
+      sb.rpc("my_boards"), sb.rpc("my_groups"), sb.from("people").select("username,display_name,color").eq("user_id", uid).maybeSingle(),
+    ]), 7000);
+    const err = b.error ?? g.error ?? p.error;
+    if (err) throw new Error(readable(err));
+    cache = {
+      boards: (b.data as B[]).map((r) => ({
+        id: r.id, name: r.name, updatedAt: r.updated_at, group: r.group_name ?? undefined,
+        cloud: { role: r.role, groupId: r.group_id ?? undefined, mine: r.mine, owner: r.owner_name ?? undefined, shared: r.shared },
+      })),
+      groups: g.data as GroupMeta[],
+      me: p.data ? { ...cache.me, username: p.data.username, name: p.data.display_name, color: p.data.color } : { ...cache.me, username: "" },
+    };
+    keep();
   }
-  async function pump(id: string) {
-    let warned = false;
-    while (latest.has(id)) {
-      const b = latest.get(id)!;
-      latest.delete(id);
-      if (stale.has(id)) continue;
-      const r = await write(b);
-      if (r === "retry") {
-        if (!warned) { warned = true; report("Couldn't reach the server. Your board will be saved when the connection is back; keep this tab open."); }
-        if (!latest.has(id)) latest.set(id, b);
-        await sleep(5000);
-      }
-    }
-    running.delete(id);
+  const token = async (fresh?: boolean): Promise<string | null> => {
+    const r = fresh ? await sb.auth.refreshSession() : await sb.auth.getSession();
+    return r.data.session?.access_token ?? null;
+  };
+  /** Tell the sync server that people or roles on these boards changed, so it acts at once (it would notice within the hour anyway). */
+  async function tell(ids: string[]) {
+    const t = await token().catch(() => null);
+    if (!t) return;
+    await Promise.all(ids.map((id) => fetch(`${cfg.sync}/board/${id}/refresh`, { method: "POST", headers: { authorization: `Bearer ${t}` } }).catch(() => {})));
+  }
+  const boardsOf = (t: Target) => ("board" in t ? [t.board] : cache.boards.filter((b) => b.cloud?.groupId === t.group).map((b) => b.id));
+  const args = (t: Target) => ("board" in t ? { p_board: t.board, p_group: null } : { p_board: null, p_group: t.group });
+  const meta = (id: string) => cache.boards.find((b) => b.id === id);
+
+  async function removeBoard(id: string) {
+    const t = await token();
+    const r = t ? await fetch(`${cfg.sync}/board/${id}`, { method: "DELETE", headers: { authorization: `Bearer ${t}` } }).catch(() => null) : null;
+    if (!r) throw new Error("Couldn't reach the server. Check your connection and try again.");
+    if (!r.ok) throw new Error(r.status === 403 ? "Only the board's owner can delete it." : "Couldn't delete the board. Try again in a moment.");
+    cache.boards = cache.boards.filter((b) => b.id !== id);
+    keep();
+    await sb.from("chats").delete().eq("board_id", id);
   }
 
-  const boards: Backend["boards"] = {
-    async list(): Promise<BoardMeta[]> {
-      const { data, error } = await sb.from("boards").select("id,name,grp,updated_at").order("updated_at", { ascending: false });
-      if (error) throw new Error(error.message);
-      return data.map((r) => ({ id: r.id, name: r.name, updatedAt: r.updated_at, group: r.grp || undefined }));
+  type P = { user_id: string; role: Role; via?: string; username: string | null; display_name: string | null; color: number | null };
+  const cloud: Cloud = {
+    me: () => cache.me,
+    signIn: how.signIn,
+    signOut: how.signOut,
+    has: (id) => !!meta(id),
+    meta,
+    groups: () => cache.groups,
+    offline: () => offline,
+    async refresh() { try { await refresh(); offline = false; } catch (e) { offline = true; console.warn("online boards:", (e as Error).message); } },
+    async create(b, groupId) {
+      const row = { id: b.id, name: b.name ?? "", data: b, updated_at: Math.round(b.updatedAt), group_id: groupId ?? null };
+      const { error } = await sb.from("boards").insert(row);
+      if (error) throw new Error("Couldn't create the online board: " + readable(error));
+      const g = cache.groups.find((x) => x.id === groupId);
+      cache.boards = [{ id: b.id, name: b.name, updatedAt: row.updated_at, group: g?.name, cloud: { role: "owner", groupId, mine: true, owner: cache.me.username, shared: (g?.people ?? 1) > 1 } }, ...cache.boards];
+      keep();
     },
-    async load(id) {
-      await running.get(id); // never read back a board while our own write of it is still on its way
-      const { data, error } = await sb.from("boards").select("data,version").eq("id", id).maybeSingle();
-      if (error) throw new Error(error.message);
-      if (!data) return null;
-      versions.set(id, data.version);
-      stale.delete(id);
-      return { ...data.data, id } as Board;
+    remove: removeBoard,
+    async move(id, groupId) { await rpc("move_board", { p_board: id, p_group: groupId }); await tell([id]); },
+    async newGroup(name) {
+      const { data, error } = await sb.from("groups").insert({ name: name.trim().slice(0, 40) }).select("id").single();
+      if (error) throw new Error(readable(error));
+      return data.id as string;
     },
-    async save(b) {
-      latest.set(b.id, b);
-      if (!running.has(b.id)) running.set(b.id, pump(b.id));
-      await running.get(b.id);
-      return !stale.has(b.id);
+    async renameGroup(id, name) { const { error } = await sb.from("groups").update({ name: name.trim().slice(0, 40) }).eq("id", id); if (error) throw new Error(readable(error)); },
+    async deleteGroup(id) {
+      const ids = boardsOf({ group: id });
+      const { error } = await sb.from("groups").delete().eq("id", id);
+      if (error) throw new Error(readable(error));
+      await tell(ids);
     },
-    async remove(id) {
-      latest.delete(id);
-      await running.get(id);
-      const [a, c] = await Promise.all([sb.from("boards").delete().eq("id", id), sb.from("chats").delete().eq("board_id", id)]);
-      if (a.error || c.error) throw new Error((a.error ?? c.error)!.message);
-      versions.delete(id);
-      chats.delete(id);
-      return true;
+    async people(t) {
+      const rows = "board" in t ? await rpc<P[]>("board_people", { p_board: t.board }) : await rpc<P[]>("group_people", { p_group: t.group });
+      return rows.map((r) => ({ userId: r.user_id, role: r.role, via: r.via ?? "group", username: r.username ?? "", name: r.display_name ?? "", color: r.color ?? 0 }))
+        .sort((a, b) => Number(b.role === "owner") - Number(a.role === "owner") || a.username.localeCompare(b.username));
     },
-    async setGroup(id, name) {
-      const n = String(name ?? "").trim().slice(0, 40);
-      const { error } = await sb.from("boards").update({ grp: n || null }).eq("id", id);
-      if (error) throw new Error(error.message);
-      return true;
+    async waiting(t) { return (await rpc<{ id: string; role: Role; username: string | null; display_name: string | null }[]>("waiting_invites", args(t))).map((r) => ({ id: r.id, role: r.role, username: r.username ?? "", name: r.display_name ?? "" })); },
+    invite: (username, role, t) => rpc<string | null>("invite", { p_username: username, p_role: role, ...args(t) }),
+    async invites() {
+      return (await rpc<{ id: string; kind: "board" | "group"; name: string; role: Role; username: string | null; display_name: string | null; boards: number }[]>("my_invites"))
+        .map((r) => ({ id: r.id, kind: r.kind, name: r.name, role: r.role, from: r.username ?? "", fromName: r.display_name ?? "", boards: r.boards }));
     },
+    answer: (id, accept) => rpc<string | null>("answer_invite", { p_id: id, accept }),
+    cancelInvite: (id) => rpc("cancel_invite", { p_id: id }),
+    async setRole(userId, role, t) { await rpc("set_role", { p_user: userId, p_role: role, ...args(t) }); await tell(boardsOf(t)); },
+    async removePerson(userId, t) { await tell((await rpc<string[]>("remove_person", { p_user: userId, ...args(t) })) ?? []); },
+    async handOver(userId, t) {
+      if ("board" in t) await rpc("hand_over_board", { p_board: t.board, p_user: userId }); else await rpc("hand_over_group", { p_group: t.group, p_user: userId });
+      await tell(boardsOf(t));
+    },
+    usernameFree: (name) => rpc<boolean>("username_free", { name }),
+    async setUsername(name, display) {
+      const r = await rpc<{ username: string | null; display_name: string; color: number } | null>("set_username", { name, display });
+      if (!r?.username) return "That username is taken.";
+      cache.me = { ...cache.me, username: r.username, name: r.display_name, color: r.color };
+      keep();
+      return null;
+    },
+    sharedBoards: () => rpc("my_shared_boards"),
+    live: { url: cfg.sync, token },
   };
 
-  const shareUrl = (id: string) => new URL(`share.html?s=${encodeURIComponent(id)}`, location.href).href;
-
+  const shareUrl = (id: string) => new URL(`share.html?s=${encodeURIComponent(id)}`, cfg.site !== "/" ? cfg.site : location.href).href;
   return {
-    prefs: profile.prefs,
-    setPref(k, v) { profile.prefs[k] = v; saveProfile(); },
-    boards,
-    chats: {
-      load: (id) => chats.get(id) ?? null,
-      save(id, part, v) { chats.set(id, { ...chats.get(id), [part]: v }); saveChat(id); },
+    cloud, uid,
+    list: async () => cache.boards, // (kept up to date by cloud.refresh; never waits for the network)
+    async load(id) {
+      const { data, error } = await sb.from("boards").select("name,data").eq("id", id).maybeSingle();
+      if (error) throw new Error(readable(error));
+      return data ? ({ ...data.data, id, name: data.name } as Board) : null;
     },
-    settings: {
-      get: () => profile.settings,
-      set(p) { Object.assign(profile.settings, p); saveProfile(); },
+    async siblings(id) {
+      const gid = meta(id)?.cloud?.groupId;
+      const ids = gid ? cache.boards.filter((b) => b.cloud?.groupId === gid && b.id !== id).map((b) => b.id).slice(0, 60) : [];
+      if (!ids.length) return null;
+      const { data } = await sb.from("boards").select("id,name,data").in("id", ids);
+      return { name: meta(id)!.group ?? "", boards: (data ?? []).map((r) => ({ ...r.data, id: r.id, name: r.name }) as Board) };
     },
-    usage: {
-      get: () => profile.usage,
-      set(d) { profile.usage = d; saveProfile(); },
-    },
-    async share(_name, html, boardId) {
-      if (!boardId) return { ok: false, error: "Nothing to share." };
-      await running.get(boardId);
+    async share(html, boardId) {
       const { data, error } = await sb.from("shares").upsert({ user_id: uid, board_id: boardId, html, updated_at: new Date().toISOString() }, { onConflict: "user_id,board_id" }).select("id").single();
-      if (error) return { ok: false, error: "Couldn't share the board: " + error.message };
+      if (error) return { ok: false, error: "Couldn't make the link: " + readable(error) };
       return { ok: true, url: shareUrl(data.id) };
     },
-    account: {
-      email: session.user.email ?? session.user.user_metadata?.user_name ?? "your account",
-      async signOut() {
-        localStorage.removeItem("bnweb:anthropicKey"); // a shared computer must not keep the next person on your key
-        await sb.auth.signOut();
-        location.reload();
-      },
-      async deleteAccount() {
-        const { error } = await sb.rpc("delete_my_account");
-        if (error) throw new Error(error.message);
-        localStorage.removeItem("bnweb:anthropicKey");
-        await sb.auth.signOut().catch(() => {});
-        localStorage.removeItem("bn-auth");
-        location.reload();
-      },
-      async shares() {
-        const { data, error } = await sb.from("shares").select("id,board_id");
-        if (error) throw new Error(error.message);
-        return data.map((r) => ({ boardId: r.board_id, url: shareUrl(r.id) }));
-      },
-      async unshare(boardId) {
-        const { error } = await sb.from("shares").delete().eq("board_id", boardId);
-        if (error) throw new Error(error.message);
-      },
+    async shares() {
+      const { data, error } = await sb.from("shares").select("id,board_id");
+      if (error) throw new Error(readable(error));
+      return data.map((r) => ({ boardId: r.board_id, url: shareUrl(r.id) }));
     },
-    busy: () => running.size > 0 || profWaiting || profWriting > 0 || chatTimers.size > 0,
+    async unshare(boardId) {
+      const { error } = await sb.from("shares").delete().eq("board_id", boardId);
+      if (error) throw new Error(readable(error));
+    },
+    async deleteAccount() {
+      await refresh();
+      // through the sync server, so people on them are disconnected and the live copies are wiped too
+      for (const b of cache.boards.filter((x) => x.cloud?.mine)) await removeBoard(b.id);
+      await rpc("delete_my_account");
+      try { localStorage.removeItem(cacheKey); } catch { /* ignore */ }
+    },
   };
 }
 
-export type { SupabaseClient };
+/** The assistant's view of another board: its cards and links. */
+export const slim = (b: Board) => ({
+  id: b.id, name: b.name || "Untitled",
+  nodes: (b.nodes ?? []).filter((x) => x.type === "card" && !x.data?.ghost).map((x) => ({ id: x.id, title: x.data?.title ?? "", bullets: (x.data as { bullets?: string }).bullets ?? "", kind: (x.data as { kind?: string }).kind ?? "idea" })),
+  edges: (b.edges ?? []).filter((x) => !(x.data as { ghost?: boolean } | undefined)?.ghost).map((x) => ({ from: x.source, to: x.target, label: typeof x.label === "string" ? x.label : "" })),
+});

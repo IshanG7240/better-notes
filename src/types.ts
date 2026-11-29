@@ -120,11 +120,67 @@ export interface UsageSummary {
 }
 
 type Res<T> = { ok: true; data: T; usage: UsageSummary } | { ok: false; error: string };
+/** a board or a group: what people are invited to */
+export type Target = { board: string } | { group: string };
+export interface GroupMeta { id: string; name: string; role: Role; people: number }
+export interface PersonOn { userId: string; role: Role; via: string; username: string; name: string; color: number }
+export interface Invite { id: string; kind: "board" | "group"; name: string; role: Role; from: string; fromName: string; boards: number }
+export interface WaitingInvite { id: string; role: Role; username: string; name: string }
+export interface Me { uid: string; email: string; username: string; name: string; color: number }
+export interface Cloud {
+  /** null: not signed in (desktop only; the web version always is) */
+  me(): Me | null;
+  signIn(): void;
+  signOut(): Promise<void>;
+  has(id: string): boolean;
+  meta(id: string): BoardMeta | undefined;
+  groups(): GroupMeta[];
+  /** the last try to reach the account failed: lists are from memory */
+  offline(): boolean;
+  /** read lists again (throws never; see offline) */
+  refresh(): Promise<void>;
+  create(b: Board, groupId?: string): Promise<void>;
+  remove(id: string): Promise<void>;
+  move(id: string, groupId: string | null): Promise<void>;
+  newGroup(name: string): Promise<string>;
+  renameGroup(id: string, name: string): Promise<void>;
+  deleteGroup(id: string): Promise<void>;
+  people(t: Target): Promise<PersonOn[]>;
+  waiting(t: Target): Promise<WaitingInvite[]>;
+  /** null, or why not */
+  invite(username: string, role: Role, t: Target): Promise<string | null>;
+  invites(): Promise<Invite[]>;
+  /** the board to open afterwards, if it was one */
+  answer(id: string, accept: boolean): Promise<string | null>;
+  cancelInvite(id: string): Promise<void>;
+  setRole(userId: string, role: Role, t: Target): Promise<void>;
+  removePerson(userId: string, t: Target): Promise<void>;
+  handOver(userId: string, t: Target): Promise<void>;
+  usernameFree(name: string): Promise<boolean>;
+  /** null, or why not */
+  setUsername(name: string, display: string): Promise<string | null>;
+  /** boards others would lose if this account were deleted */
+  sharedBoards(): Promise<{ id: string; name: string }[]>;
+  live: { url: string; token(fresh?: boolean): Promise<string | null> };
+}
+
 declare global {
   interface Window {
     api: {
       /** true when running as a plain web page (src/webapi.ts), absent in the desktop app */
       web?: boolean;
+      /** online boards, accounts and the people on them (only when the app was built with a cloud; see src/web/cloud.ts) */
+      cloud?: Cloud;
+      /** the desktop app's sign-in helpers: the session kept in the OS keychain, and the system browser */
+      auth?: {
+        get(k: string): Promise<string | null>;
+        set(k: string, v: string): Promise<void>;
+        remove(k: string): Promise<void>;
+        /** start waiting for the browser to come back; gives the address it should come back to */
+        listen(): Promise<string>;
+        open(url: string): Promise<void>;
+        onCode(cb: (r: { code?: string; error?: string }) => void): () => void;
+      };
       /** the signed-in account (web version with a cloud backend only) */
       account?: {
         email: string;

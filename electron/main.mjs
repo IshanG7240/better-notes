@@ -5,6 +5,8 @@ import fsSync from "node:fs";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawn } from "node:child_process";
 import os from "node:os";
+import http from "node:http";
+import { randomBytes } from "node:crypto";
 import pty from "@lydell/node-pty";
 import { runAgent } from "./agent.mjs";
 import { runImport, runArrange, runCondense } from "./structure.mjs";
@@ -109,6 +111,54 @@ ipcMain.handle("settings:set", async (_e, patch) => {
   if (typeof patch.apiKey === "string" && patch.apiKey.trim()) await storeKey(patch.apiKey.trim());
   return true;
 });
+
+// ---- sign-in for online boards: the session, encrypted with the OS keychain like the API key, and the way back from the browser ----
+const sessionFile = () => path.join(dataDir(), "session.json");
+let sessionQueue = Promise.resolve(); // one change at a time: the sign-in library may write several keys at once
+const withSession = (fn) => (sessionQueue = sessionQueue.then(async () => {
+  const cur = await readJson(sessionFile(), {});
+  fn && (await fn(cur));
+  await fs.mkdir(dataDir(), { recursive: true });
+  await fs.writeFile(sessionFile() + ".tmp", JSON.stringify(cur), { mode: 0o600 });
+  await fs.rename(sessionFile() + ".tmp", sessionFile());
+}).catch((err) => console.error("session file", err.message)));
+ipcMain.handle("auth:get", async (_e, k) => {
+  await sessionQueue;
+  const v = (await readJson(sessionFile(), {}))[String(k)];
+  if (!v) return null;
+  if (v.plain !== undefined) return v.plain;
+  try { return (await safeStorage.decryptStringAsync(Buffer.from(v.enc, "base64"))).result; } catch { return null; }
+});
+ipcMain.handle("auth:set", (_e, k, v) => withSession(async (cur) => {
+  const can = await safeStorage.isAsyncEncryptionAvailable().catch(() => false);
+  cur[String(k)] = can ? { enc: (await safeStorage.encryptStringAsync(String(v))).toString("base64") } : { plain: String(v) };
+}));
+ipcMain.handle("auth:remove", (_e, k) => withSession((cur) => { delete cur[String(k)]; }));
+// The browser comes back to a one-time address on this computer (a custom link type isn't reliable for AppImage,
+// portable or run-from-folder copies). It carries a code that only this app can use: the other half never leaves it.
+let loopback = null;
+ipcMain.handle("auth:listen", (e) => new Promise((resolve, reject) => {
+  loopback?.close();
+  const secret = randomBytes(16).toString("hex");
+  const srv = http.createServer((req, res) => {
+    const u = new URL(req.url, "http://127.0.0.1");
+    if (u.pathname !== "/" + secret) { res.writeHead(404).end(); return; }
+    const code = u.searchParams.get("code"), error = u.searchParams.get("error_description") || u.searchParams.get("error");
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" });
+    res.end(`<!doctype html><title>Better Notes</title><body style="font:17px system-ui;display:grid;place-items:center;height:90vh;margin:0"><p>${error ? "Sign-in didn't work. Go back to Better Notes to try again." : "You're signed in. You can close this tab and go back to Better Notes."}</p>`);
+    if (!code && !error) return;
+    if (!e.sender.isDestroyed()) e.sender.send("auth:code", code ? { code } : { error });
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (win?.isMinimized()) win.restore();
+    win?.focus();
+    setTimeout(() => srv.close(), 500);
+  });
+  srv.on("error", reject);
+  srv.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${srv.address().port}/${secret}`));
+  setTimeout(() => srv.close(), 20 * 60 * 1000).unref();
+  loopback = srv;
+}));
+ipcMain.handle("auth:open", (_e, url) => { if (/^https?:\/\//i.test(String(url))) return shell.openExternal(String(url)); });
 
 // ---- usage / cost tracking ----
 const usageFile = () => path.join(dataDir(), "usage.json");
@@ -267,8 +317,9 @@ ipcMain.handle("ai:agent", async (e, req) => {
       return { ok: true, data: r.data, usage: await recordUsage(cfg.model, r.usage, cfg.budget) };
     }
     // other boards in the same group (never all boards), slimmed down to cards + links
+    // (for an online board the page has looked them up already)
     const g = await loadGroups();
-    const gname = req.boardId ? g[safeId(req.boardId)] : "";
+    const gname = req.boardId && !req.siblings ? g[safeId(req.boardId)] : "";
     if (gname) {
       const sibs = [];
       for (const [id, n] of Object.entries(g)) {
@@ -322,6 +373,8 @@ function claudeCommand(env) {
   }
   return ["claude.exe", []];
 }
+/** its own tmux server; a test copy of the app (BN_DATA) gets another, so it never touches the real one's sessions */
+const TMUX = process.env.BN_DATA ? `better-notes-${Buffer.from(process.env.BN_DATA).toString("hex").slice(-24)}` : "better-notes";
 let tmuxOk = null;
 /** tmux keeps terminal sessions alive between board switches. Not available on Windows (or if not installed): sessions then last while the panel is open. */
 function hasTmux(env) {
@@ -388,17 +441,17 @@ ipcMain.handle("chat:open", async (e, { boardId, cols, rows, dir: want }) => {
   const size = { name: "xterm-256color", cols: cols || 100, rows: rows || 30, cwd: dir, env };
   if (hasTmux(env)) {
     try {
-      execFileSync("tmux", ["-L", "better-notes", "has-session", "-t", name], { env, stdio: "ignore" });
+      execFileSync("tmux", ["-L", TMUX, "has-session", "-t", name], { env, stdio: "ignore" });
     } catch {
       execFileSync(
         "tmux",
-        ["-L", "better-notes", "new-session", "-d", "-s", name, "-c", dir, "-x", String(cols || 100), "-y", String(rows || 30), `claude ${custom ? `--add-dir '${workspaceRoot()}' ` : ""}--append-system-prompt '${sys}'; exec "\${SHELL:-bash}"`],
+        ["-L", TMUX, "new-session", "-d", "-s", name, "-c", dir, "-x", String(cols || 100), "-y", String(rows || 30), `claude ${custom ? `--add-dir '${workspaceRoot()}' ` : ""}--append-system-prompt '${sys}'; exec "\${SHELL:-bash}"`],
         { env },
       );
-      execFileSync("tmux", ["-L", "better-notes", "set-option", "-t", name, "status", "off"], { env });
-      execFileSync("tmux", ["-L", "better-notes", "set-option", "-t", name, "mouse", "on"], { env });
+      execFileSync("tmux", ["-L", TMUX, "set-option", "-t", name, "status", "off"], { env });
+      execFileSync("tmux", ["-L", TMUX, "set-option", "-t", name, "mouse", "on"], { env });
     }
-    term = pty.spawn("tmux", ["-L", "better-notes", "attach-session", "-t", name], size);
+    term = pty.spawn("tmux", ["-L", TMUX, "attach-session", "-t", name], size);
   } else {
     // no tmux (Windows, or not installed): run Claude Code straight in the pty, then drop to a shell when it exits
     const [cmd, pre] = claudeCommand(env);
@@ -513,7 +566,7 @@ ipcMain.handle("chat:kill", (_e, boardId) => {
   closePty();
   if (isWin) return true;
   try {
-    execFileSync("tmux", ["-L", "better-notes", "kill-session", "-t", sessionName(boardId)], { stdio: "ignore" });
+    execFileSync("tmux", ["-L", TMUX, "kill-session", "-t", sessionName(boardId)], { stdio: "ignore" });
   } catch {}
   return true;
 });
@@ -563,9 +616,16 @@ function createWindow() {
     else if (input.key === "0") (ev.preventDefault(), setZoom(0));
   });
   wc.on("did-finish-load", async () => wc.setZoomLevel((await readJson(settingsFile(), {})).zoom ?? 0));
+  // links open in the browser, and only web and mail links: a shared board may hold anything
+  const openLink = (url) => { if (/^(https?:|mailto:)/i.test(url)) shell.openExternal(url); };
   win.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    openLink(url);
     return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (e, url) => {
+    if (url.split("#")[0].split("?")[0] === wc.getURL().split("#")[0].split("?")[0]) return; // a reload
+    e.preventDefault();
+    openLink(url);
   });
   if (process.env.BN_SHOT) {
     // dev aid: run an optional script in the page, then save a screenshot and quit

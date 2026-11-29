@@ -113,9 +113,9 @@ const SECTIONS: [string, C[]][] = [
     ]],
   ]],
   ["6 · Good to know", [
-    ["note", api?.account ? "Your notes are saved to your account" : api?.web ? "Your notes stay in this browser" : "Your notes stay on this computer", [
+    ["note", api?.web && api.account ? "Your notes are saved to your account" : api?.web ? "Your notes stay in this browser" : "Your notes stay on this computer", [
       "Boards save automatically",
-      api?.account ? "**Share** makes a read-only link you can send to anyone" : "**Share** saves a read-only web page you can send to anyone",
+      api?.cloud ? "**Share** invites people to work on a board with you (by username), or makes a read-only page" : "**Share** saves a read-only web page you can send to anyone",
     ]],
     ["note", "Handy keys", [
       "Ctrl+F search · Ctrl+K command palette · F2 rename the board",

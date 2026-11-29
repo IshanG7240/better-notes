@@ -43,6 +43,10 @@ const P: Record<string, ReactNode> = {
   spread: <><rect x="6.5" y="6" width="7" height="8" rx="1.4" /><path d="M4.5 10H1.5M3 8.5L1.5 10 3 11.5M15.5 10h3M17 8.5l1.5 1.5-1.5 1.5" /></>,
   chat: <path d="M4 5h12v8H9l-3.5 3v-3H4V5z" />,
   user: <><circle cx="10" cy="7" r="3.2" /><path d="M3.8 16.5c.8-3 3.2-4.6 6.2-4.6s5.4 1.6 6.2 4.6" /></>,
+  people: <><circle cx="7.5" cy="7" r="2.7" /><path d="M2.5 15.5c.6-2.6 2.6-4 5-4s4.4 1.4 5 4" /><path d="M12.8 4.6a2.6 2.6 0 010 4.8M14.6 11.9c1.5.6 2.5 1.8 2.9 3.6" /></>,
+  cloud: <path d="M6 15h8a3.3 3.3 0 00.6-6.5A4.8 4.8 0 005.4 8 3.6 3.6 0 006 15z" />,
+  laptop: <><rect x="4" y="4.5" width="12" height="8" rx="1.4" /><path d="M2.5 15.5h15" /></>,
+  inbox: <><path d="M3 11l2.2-6.2h9.6L17 11v4.5H3V11z" /><path d="M3 11h3.8l1 2h4.4l1-2H17" /></>,
   help: <><circle cx="10" cy="10" r="7.5" /><path d="M7.8 7.9a2.3 2.3 0 114 1.5c-.9.6-1.8 1.1-1.8 2.3" /><circle cx="10" cy="14.3" r=".4" /></>,
 };
 

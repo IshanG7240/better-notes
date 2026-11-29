@@ -123,6 +123,7 @@ function CardNode({ id, data, selected, width }: NodeProps<CardNodeT>) {
       ) : (
       <>
       <Title
+        id={id}
         className={`title${compact ? " big" : ""}`}
         value={data.title}
         placeholder="Title"
@@ -133,7 +134,7 @@ function CardNode({ id, data, selected, width }: NodeProps<CardNodeT>) {
       {compact ? (
         data.bullets.trim() && <Greek text={data.bullets} width={width ?? 480} textPx={textPx} />
       ) : (
-        <Notes value={data.bullets} onChange={(v) => update(id, { bullets: v })} />
+        <Notes id={id} value={data.bullets} onChange={(v) => update(id, { bullets: v })} />
       )}
       </>
       )}

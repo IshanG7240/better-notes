@@ -21,39 +21,72 @@ export function showLogin(sb: SupabaseClient, root: HTMLElement, initialError: s
   });
 }
 
-function Login({ sb, initialError }: { sb: SupabaseClient; initialError: string | null }) {
+/** The desktop app's sign-in, over the board: the browser does the signing in and comes back to the app. */
+export function overlayLogin(sb: SupabaseClient, auth: NonNullable<Window["api"]["auth"]>, done: () => void) {
+  if (document.querySelector(".login-over")) return;
+  const el = document.createElement("div");
+  el.className = "overlay login-over";
+  document.body.append(el);
+  const r = createRoot(el);
+  const close = () => { off(); sub.subscription.unsubscribe(); r.unmount(); el.remove(); };
+  const off = auth.onCode(async ({ code, error }) => {
+    if (!code) return render(error || "Sign-in didn't work.");
+    const res = await sb.auth.exchangeCodeForSession(code);
+    if (res.error) render(res.error.message);
+  });
+  const { data: sub } = sb.auth.onAuthStateChange((ev, s) => { if (ev === "SIGNED_IN" && s) { close(); done(); } });
+  const render = (error: string | null) => r.render(<Login key={error ?? ""} sb={sb} initialError={error} auth={auth} onClose={close} />);
+  render(null);
+}
+
+function Login({ sb, initialError, auth, onClose }: { sb: SupabaseClient; initialError: string | null; auth?: NonNullable<Window["api"]["auth"]>; onClose?: () => void }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
+  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState(initialError);
   const oauth = PROVIDERS.filter((p) => p !== "email");
-
-  const go = async (provider: string) => {
+  const run = async (fn: () => Promise<string | null | undefined>) => {
     setBusy(true);
     setError(null);
-    const { error } = await sb.auth.signInWithOAuth({ provider: provider as "google", options: { redirectTo: back() } });
-    if (error) { setError(error.message); setBusy(false); }
+    try { const e = await fn(); if (e) setError(e); } catch (e) { setError((e as Error).message || String(e)); } finally { setBusy(false); }
   };
-  const mail = async (e: React.FormEvent) => {
+
+  const go = (provider: string) => run(async () => {
+    const redirectTo = auth ? await auth.listen() : back();
+    const { data, error } = await sb.auth.signInWithOAuth({ provider: provider as "google", options: { redirectTo, skipBrowserRedirect: !!auth } });
+    if (error) return error.message;
+    if (auth && data.url) { await auth.open(data.url); setWaiting(true); }
+  });
+  const mail = (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim()) return;
-    setBusy(true);
-    setError(null);
-    const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: back() } });
-    setBusy(false);
-    if (error) setError(error.message); else setSent(true);
+    void run(async () => {
+      const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: auth ? await auth.listen() : back() } });
+      if (error) return error.message;
+      setSent(true);
+    });
+  };
+  const check = (e: React.FormEvent) => {
+    e.preventDefault();
+    void run(async () => (await sb.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: "email" })).error?.message);
   };
 
   return (
     <div className="login">
       <div className="login-card glass">
-        <h1>Better Notes</h1>
-        <p className="login-sub">A freeform thinking canvas. Sign in to keep your boards in your account and open them anywhere.</p>
-        {oauth.map((p) => (
+        <h1>{auth ? "Work together" : "Better Notes"}</h1>
+        <p className="login-sub">{auth ? "Sign in to put boards online and work on them with others. The boards on this computer stay here unless you put one online yourself." : "A freeform thinking canvas. Sign in to keep your boards in your account and open them anywhere."}</p>
+        {waiting ? <p className="login-sent">Finish signing in in your browser, then come back here.</p> : oauth.map((p) => (
           <button key={p} className="login-btn" disabled={busy} onClick={() => go(p)}>Continue with {NAMES[p] ?? p}</button>
         ))}
-        {PROVIDERS.includes("email") && (sent ? (
-          <p className="login-sent">Check <b>{email}</b> for a sign-in link. Open it in this browser.</p>
+        {PROVIDERS.includes("email") && !waiting && (sent ? (
+          <form onSubmit={check}>
+            <p className="login-sent">Check <b>{email}</b> and open the sign-in link {auth ? "on this computer" : "in this browser"}, or type the code from the email:</p>
+            <input inputMode="numeric" autoComplete="one-time-code" placeholder="Code" value={code} onChange={(e) => setCode(e.target.value)} disabled={busy} />
+            <button className="login-btn primary" disabled={busy || code.trim().length < 6}>Sign in</button>
+          </form>
         ) : (
           <form onSubmit={mail}>
             {oauth.length > 0 && <div className="login-or">or</div>}
@@ -62,9 +95,11 @@ function Login({ sb, initialError }: { sb: SupabaseClient; initialError: string 
           </form>
         ))}
         {error && <p className="login-error">{error}</p>}
-        <p className="login-foot">
-          <a href="privacy.html" target="_blank" rel="noreferrer">Privacy</a> · <a href="https://github.com/IshanG7240/better-notes" target="_blank" rel="noreferrer">Source</a> · <a href="https://github.com/IshanG7240/better-notes/releases/latest" target="_blank" rel="noreferrer">Desktop app</a>
-        </p>
+        {onClose ? <button className="quiet" onClick={onClose}>Not now</button> : (
+          <p className="login-foot">
+            <a href="privacy.html" target="_blank" rel="noreferrer">Privacy</a> · <a href="https://github.com/IshanG7240/better-notes" target="_blank" rel="noreferrer">Source</a> · <a href="https://github.com/IshanG7240/better-notes/releases/latest" target="_blank" rel="noreferrer">Desktop app</a>
+          </p>
+        )}
       </div>
     </div>
   );

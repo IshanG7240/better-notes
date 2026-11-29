@@ -1,12 +1,24 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type TextareaHTMLAttributes } from "react";
+import { readOnly } from "./live/current";
+import { diff, merge3, shiftPos } from "./live/text";
 import { Inline, MdLines, toggleLine } from "./md";
+import { useStore } from "./store";
+
+/** What the board has now for a text that may be open in an editor: others change it while you type. */
+const textNow = (id: string | undefined, field: "title" | "bullets"): string | undefined => {
+  const n = id ? useStore.getState().board.nodes.find((x) => x.id === id) : undefined;
+  return n ? String((n.data as Record<string, unknown>)[field] ?? "") : undefined;
+};
+/** Calls back when the board's copy of a text changes (typing here included). */
+const watchText = (id: string | undefined, field: "title" | "bullets", cb: (v: string) => void) =>
+  id ? useStore.subscribe((s, p) => { if (s.board === p.board || s.board.nodes === p.board.nodes) return; const v = textNow(id, field); if (v !== undefined) cb(v); }) : () => {};
 
 /** Click-to-edit. Uses the click event (not mouseup): React Flow's drag handling swallows mouseup,
  *  and it also suppresses the click after a real drag, so dragging a card never starts editing. */
 function useCleanClick(onClick: () => void) {
   return {
     onClick: (e: React.MouseEvent) => {
-      if (!(e.target as HTMLElement).closest("a, input")) onClick();
+      if (!(e.target as HTMLElement).closest("a, input") && !readOnly()) onClick();
     },
   };
 }
@@ -23,28 +35,58 @@ const capital = (e: Event) => {
 /** only indentation and markdown markers (bullet, number, checkbox, heading, quote, bold) before the cursor */
 const LINE_START = /^\s*(?:(?:[-*+>]|\d+[.)]|#{1,6})\s+)*(?:\[[ xX]\]\s+)?(?:\*{1,2}|_{1,2}|["'(])?$/;
 
+type FieldProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange"> & { value: string; onText: (v: string) => void; /** the card or frame whose title this is */ node?: string };
+
 /** A title field that wraps and grows as you type (an <input> would scroll part of the title out of sight). */
-export const WrapField = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function WrapField(props, outer) {
+export const WrapField = forwardRef<HTMLTextAreaElement, FieldProps>(function WrapField({ value, onText, node, ...props }, outer) {
   const own = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(outer, () => own.current!, []);
   const capped = useRef(false);
+  const cur = useRef(value); // what the board and this field last agreed on
+  const [shown, setShown] = useState(value);
+  const caret = useRef<[number, number] | null>(null);
+  const composing = useRef(false);
   useLayoutEffect(() => {
     const el = own.current!;
     el.style.height = "0";
     el.style.height = `${el.scrollHeight}px`;
+    if (caret.current) { el.setSelectionRange(...caret.current); caret.current = null; }
   });
+  /** the text changed elsewhere: show it, keep the caret where it was in the text */
+  const take = (v: string) => {
+    const el = own.current!, h = diff(el.value, v);
+    if (document.activeElement === el) caret.current = [shiftPos(el.selectionStart, h), shiftPos(el.selectionEnd, h)];
+    cur.current = v;
+    setShown(v);
+  };
+  useEffect(() => watchText(node, "title", (v) => { if (v !== cur.current && !composing.current) take(v); }), [node]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!node && value !== cur.current) take(value); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const publish = (v: string) => { cur.current = v; setShown(v); onText(v); };
   return (
     <textarea
       {...props}
       ref={own}
       rows={1}
+      value={shown}
+      onCompositionStart={() => { composing.current = true; }}
+      onCompositionEnd={(e) => {
+        composing.current = false;
+        const now = textNow(node, "title"), v = e.currentTarget.value.replace(/[\r\n]+/g, " ");
+        if (now === undefined || now === cur.current) return;
+        const out = merge3(cur.current, v, now);
+        take(out);
+        onText(out);
+      }}
       onChange={(e) => {
         const el = e.target, up = capital(e.nativeEvent);
         if (up && el.selectionStart === 1 && !capped.current) {
           capped.current = true;
           el.setRangeText(up, 0, 1, "end");
         }
-        props.onChange?.(e);
+        const v = el.value.replace(/[\r\n]+/g, " ");
+        const now = textNow(node, "title");
+        if (composing.current && now !== undefined && now !== cur.current) setShown(v); // merged once the word is finished
+        else publish(v);
       }}
     />
   );
@@ -52,8 +94,9 @@ export const WrapField = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<
 
 /** A title: one line of text that wraps. Shows plain text, click to edit. Draggable while not editing. */
 export function Title({
-  value, onChange, placeholder, className, autoFocus, onAutoFocused, onEnter,
+  id, value, onChange, placeholder, className, autoFocus, onAutoFocused, onEnter,
 }: {
+  id?: string;
   value: string; onChange: (v: string) => void; placeholder?: string; className?: string;
   autoFocus?: boolean; onAutoFocused?: () => void; onEnter?: () => void;
 }) {
@@ -86,7 +129,8 @@ export function Title({
         className={`${className ?? ""} title-edit nodrag nopan`}
         value={value}
         placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value.replace(/[\r\n]+/g, " "))}
+        node={id}
+        onText={onChange}
         onBlur={() => setEditing(false)}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
@@ -107,12 +151,12 @@ export function Title({
 
 /** Multi-line markdown note: rendered view, click to edit. */
 export function Notes({
-  value, onChange, placeholder = "Notes",
-}: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+  id, value, onChange, placeholder = "Notes",
+}: { id?: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
   const [editing, setEditing] = useState(false);
   const startedEmpty = useRef(false);
   const click = useCleanClick(() => { startedEmpty.current = !value.trim(); setEditing(true); });
-  if (editing) return <LineEditor value={value} onChange={onChange} placeholder={placeholder} tall={startedEmpty.current} onDone={() => setEditing(false)} />;
+  if (editing) return <LineEditor id={id} value={value} onChange={onChange} placeholder={placeholder} tall={startedEmpty.current} onDone={() => setEditing(false)} />;
   return (
     <div className={`notes-view${value.trim() ? "" : " none"}`} {...click}>
       {value.trim() ? <MdLines value={value} onToggle={(i) => onChange(toggleLine(value, i))} /> : <div className="empty">{placeholder}</div>}
@@ -181,7 +225,7 @@ function setSel(el: HTMLElement, a: number, b = a) {
   window.getSelection()?.setBaseAndExtent(an, ao, fn, fo);
 }
 
-function LineEditor({ value, onChange, placeholder, tall, onDone }: { value: string; onChange: (v: string) => void; placeholder: string; tall: boolean; onDone: () => void }) {
+function LineEditor({ id, value, onChange, placeholder, tall, onDone }: { id?: string; value: string; onChange: (v: string) => void; placeholder: string; tall: boolean; onDone: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const cur = useRef(value); // the text as the editor has it now
   const past = useRef<{ v: string; a: number; b: number }[]>([]);
@@ -196,6 +240,34 @@ function LineEditor({ value, onChange, placeholder, tall, onDone }: { value: str
     el.focus();
     setSel(el, value.length);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- others typing in the same note ----
+  const composing = useRef(false); // an input method is mid-word: the text must not move under it
+  const take = (v: string) => {
+    const el = ref.current;
+    if (!el) return;
+    const was = cur.current, shownNow = readLines(el) ?? was, h = diff(shownNow, v);
+    const s = document.activeElement === el ? getSel(el) : null;
+    const top = el.scrollTop;
+    paint(el, v);
+    el.scrollTop = top;
+    if (s) setSel(el, shiftPos(s.a, h), shiftPos(s.b, h));
+    // my undo steps are about my own typing: put the others' changes into them too
+    const g = diff(was, v);
+    for (const list of [past.current, future.current]) list.forEach((p, i) => { list[i] = { v: merge3(was, p.v, v), a: shiftPos(p.a, g), b: shiftPos(p.b, g) }; });
+    if (capped.current >= 0) capped.current = shiftPos(capped.current, g);
+    cur.current = v;
+    setBlank(!v);
+  };
+  useEffect(() => watchText(id, "bullets", (v) => { if (v !== cur.current && !composing.current) take(v); }), [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const composed = () => {
+    composing.current = false;
+    const now = textNow(id, "bullets"), mine = readLines(ref.current!);
+    if (now === undefined || now === cur.current || mine === null) return;
+    const out = merge3(cur.current, mine, now);
+    take(out);
+    onChange(out);
+  };
 
   const snapshot = (force: boolean) => {
     const now = Date.now();
@@ -228,6 +300,8 @@ function LineEditor({ value, onChange, placeholder, tall, onDone }: { value: str
 
   const onInput = (e: React.FormEvent) => {
     const el = ref.current!;
+    const now = textNow(id, "bullets");
+    if (composing.current && now !== undefined && now !== cur.current) return; // merged once the word is finished
     let v = readLines(el);
     if (v === null) {
       // the browser left something other than one block per line (select-all + type, say): rebuild
@@ -324,6 +398,8 @@ function LineEditor({ value, onChange, placeholder, tall, onDone }: { value: str
       aria-multiline
       data-ph={placeholder}
       onInput={onInput}
+      onCompositionStart={() => { composing.current = true; }}
+      onCompositionEnd={composed}
       onKeyDown={onKey}
       onPaste={onPaste}
       onDrop={(e) => e.preventDefault()}

@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { useStore, rewriteTargets } from "./store";
 import { useDismiss } from "./useDismiss";
 import { isCard } from "./types";
-import { shareBoard } from "./share";
+import { openShare } from "./collab/Share";
 import { Icon } from "./icons";
 
 type Hint = { what: string; keeps: string; keys: string };
@@ -88,6 +88,7 @@ export default function Toolbar() {
     <div className="toolbar">
       {canvas && (
         <>
+          <span className="edit-tools tb-edit">
           <Btn icon="card" label="Card" tip="Add a card at the cursor (or press N)" onClick={() => st.addRootCard()} />
           <Btn icon="frame" label="Frame" tip="Add an empty frame at the cursor (or press F, or Alt+double-click the canvas)" onClick={() => st.addFrame({ x: 0, y: 0 })} />
           <Btn icon="group" label="Group" tip="Wrap the selection in a frame · Ctrl+G" disabled={!selBoxes} onClick={() => st.groupSelection()} />
@@ -115,6 +116,7 @@ export default function Toolbar() {
             onClick={() => st.compactLayout()}
           />
           <Btn icon="pin" label={allPinned ? "Unpin" : "Pin"} tip="Pinned cards keep their position when you Space out, Line up or Pack" disabled={!selCards.length} on={allPinned} onClick={() => st.togglePin()} />
+          </span>
           <Btn icon="fit" label="Fit" tip="Fit everything on screen" onClick={() => useStore.setState((s) => ({ fitTick: s.fitTick + 1 }))} />
           <Sep />
           <Btn icon="undo" tip="Undo · Ctrl+Z" disabled={!canUndo} onClick={() => st.undo()} />
@@ -150,7 +152,7 @@ export default function Toolbar() {
       )}
       <div className="tb-right">
         <Btn icon="help" tip="Guide: how everything works · ? or F1" onClick={() => st.setModal("help")} />
-        <Btn icon="doc" label="Share" tip={api.account ? "Make a read-only link to this board that anyone can open (the link is copied)" : "Save a read-only copy as a single web page you can open in any browser or on your phone"} onClick={() => shareBoard()} />
+        <Btn icon={api.cloud ? "people" : "doc"} label="Share" tip={api.cloud ? "Invite people to this board, or make a read-only page of it" : api.account ? "Make a read-only link to this board that anyone can open (the link is copied)" : "Save a read-only copy as a single web page you can open in any browser or on your phone"} onClick={() => openShare()} />
       {ghosts > 0 && (
         <div className="ghostbar">
           <span>{ghosts} AI suggestion{ghosts > 1 ? "s" : ""}</span>

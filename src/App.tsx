@@ -11,6 +11,13 @@ import ChatPanel from "./ChatPanel";
 import AskPanel from "./AskPanel";
 import { DocView, HelpModal, Palette, SettingsModal, Toasts, UsageChip } from "./Modals";
 import { persistBoard, useStore } from "./store";
+import { live } from "./live/current";
+import { InviteBell, LiveBar } from "./collab/Presence";
+import { ShareDialog } from "./collab/Share";
+import { CloudRowButtons, CloudSections, SignInRow } from "./collab/SideSections";
+import { UsernamePrompt } from "./collab/Username";
+import { startWatching, useCollab } from "./collab/state";
+import "./collab/collab.css";
 import { useDismiss } from "./useDismiss";
 import { THEMES, type Theme } from "./types";
 import { toMarkdown } from "./outlineTree";
@@ -50,10 +57,12 @@ function Resizer({ side, width, min, max, onChange }: { side: "left" | "right"; 
 
 function Sidebar() {
   // narrow selectors: a whole-store subscription re-rendered this on every hover / drag tick
-  const { boards, newBoard, addSampleBoard, addGuideBoard, openBoard, deleteBoard, rename, setBoardGroup } = useStore(
+  const { boards: allBoards, newBoard, addSampleBoard, addGuideBoard, openBoard, deleteBoard, rename, setBoardGroup } = useStore(
     useShallow((s) => ({ setBoardGroup: s.setBoardGroup, boards: s.boards, newBoard: s.newBoard, addSampleBoard: s.addSampleBoard, addGuideBoard: s.addGuideBoard, openBoard: s.openBoard, deleteBoard: s.deleteBoard, rename: s.rename })),
   );
   const board = useStore(useShallow((s) => ({ id: s.board.id, name: s.board.name })));
+  const boards = allBoards.filter((b) => !b.cloud); // online boards have their own sections
+  useCollab((s) => s.tick); // (their groups changed)
   const [armed, setArmed] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [orig, setOrig] = useState("");
@@ -85,7 +94,8 @@ function Sidebar() {
       ) : (
         <span className="bn" title="Double-click to rename">{(b.id === board.id ? board.name : b.name) || "Untitled"}</span>
       )}
-      <button className="grp-btn row-ic" title="Put this board in a group (the assistant can read other boards of the same group)" onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenuPos({ x: r.right, y: r.bottom + 4 }); setMenu(menu === b.id ? null : b.id); }}><Icon name="folder" size={14} /></button>
+      {b.cloud && !b.cloud.mine && b.cloud.owner && <span className="bn-own" title={`Owner: @${b.cloud.owner}`}>@{b.cloud.owner}</span>}
+      {!b.cloud && <><button className="grp-btn row-ic" title="Put this board in a group (the assistant can read other boards of the same group)" onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenuPos({ x: r.right, y: r.bottom + 4 }); setMenu(menu === b.id ? null : b.id); }}><Icon name="folder" size={14} /></button>
       <button
         className={`row-ic${armed === b.id ? " armed" : ""}`}
         title={armed === b.id ? "Click again to delete" : "Delete"}
@@ -96,11 +106,13 @@ function Sidebar() {
         }}
       >
         {armed === b.id ? <span className="sure">Delete?</span> : <Icon name="trash" size={14} />}
-      </button>
+      </button></>}
+      {b.cloud && <CloudRowButtons b={b} />}
       {menu === b.id && createPortal(
         <div className="grp-menu glass" style={{ left: Math.max(8, menuPos.x - 200), top: Math.min(menuPos.y, window.innerHeight - 260) }} onClick={(e) => e.stopPropagation()}>
           <div className="grp-title">Group</div>
           {groupNames.map((g) => <button key={g} className={b.group === g ? "on" : ""} onClick={() => assign(b.id, g)}><Icon name="folder" size={14} /><span>{g}</span>{b.group === g && <Icon name="check" size={14} />}</button>)}
+          {api.cloud && <button className="mute" onClick={() => { setMenu(null); useCollab.setState({ share: { local: b.id } }); }}><Icon name="cloud" size={14} /><span>Put online…</span></button>}
           {b.group && <button className="mute" onClick={() => assign(b.id, "")}><Icon name="x" size={14} /><span>Remove from group</span></button>}
           <input
             placeholder="New group…"
@@ -120,10 +132,12 @@ function Sidebar() {
         <span className="side-btns">
           <button className="sb-ic" onClick={addGuideBoard} title="Add the Getting started board (a hands-on guide)"><Icon name="help" size={15} /></button>
           <button className="sb-ic" onClick={addSampleBoard} title="Add the sample architecture board"><Icon name="sparkle" size={15} /></button>
-          <button className="sb-ic" onClick={newBoard} title="New board"><Icon name="plus" size={15} /></button>
+          <button className="sb-ic" onClick={() => newBoard()} title={api.cloud && !api.web ? "New board on this computer" : "New board"}><Icon name="plus" size={15} /></button>
         </span>
       </div>
       <div className="side-list">
+        <CloudSections row={row} />
+        {api.cloud && !api.web && api.cloud.me() && <div className="side-sec"><Icon name="laptop" size={14} /><span className="gn">On this computer</span></div>}
         {groupNames.map((g) => {
           const list = boards.filter((b) => b.group === g);
           return (
@@ -137,6 +151,7 @@ function Sidebar() {
         })}
         {groupNames.length > 0 && boards.some((b) => !b.group) && <div className="grp-head plain"><span className="gn">Ungrouped</span></div>}
         {boards.filter((b) => !b.group).map(row)}
+        <SignInRow />
       </div>
     </aside>
   );
@@ -162,6 +177,8 @@ function TopBar() {
       </div>
       <div className="spacer" />
       {s.busy && <div className="busy"><span className="spin" />{s.busy}</div>}
+      <LiveBar />
+      <InviteBell />
       <UsageChip />
       <div className="fontctl" title="Text size in cards, outline and chat">
         <button onClick={() => s.setFontScale(s.fontScale - 0.1)} disabled={s.fontScale <= 0.7}>A−</button>
@@ -208,6 +225,7 @@ export default function App() {
     document.documentElement.dataset.theme = useStore.getState().theme;
     document.documentElement.style.setProperty("--fs", String(useStore.getState().fontScale));
     init().then(() => (ready.current = true));
+    return startWatching();
   }, [init]);
 
   // window is closing: write the current board first, then tell the main process it may go
@@ -215,6 +233,7 @@ export default function App() {
     api.lifecycle.onFlush(async () => {
       try {
         if (ready.current) await persistBoard(useStore.getState().board);
+        await live?.drain(1200);
       } finally {
         api.lifecycle.flushed();
       }
@@ -272,6 +291,8 @@ export default function App() {
         {modal === "settings" && <SettingsModal />}
         {modal === "help" && <HelpModal />}
         <DocView />
+        <ShareDialog />
+        <UsernamePrompt />
       </div>
     </ReactFlowProvider>
   );

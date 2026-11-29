@@ -5,6 +5,7 @@ import { Icon } from "./icons";
 import { NodeResizer, type NodeProps } from "@xyflow/react";
 import { AllHandles } from "./Handles";
 import type { FrameNodeT } from "./types";
+import { readOnly } from "./live/current";
 import { useStore } from "./store";
 
 export const FRAME_COLORS = ["#7c9cff", "#5ad1a0", "#f5c451", "#ff8a65", "#c58bff", "#6ad4e8"];
@@ -27,7 +28,7 @@ function FrameNode({ id, data, selected, width }: NodeProps<FrameNodeT>) {
   return (
     <div className={`frame${data.collapsed ? " collapsed" : ""}${data.ghost ? " ghost" : ""}`} style={{ ["--fc" as string]: c, ["--cfs" as string]: data.fs ?? 1, ["--fw" as string]: width ?? 600, ["--len" as string]: Math.max(11, data.title.length) }}>
       <NodeResizer
-        isVisible={!!selected && !data.collapsed}
+        isVisible={!!selected && !data.collapsed && !readOnly()}
         minWidth={200}
         minHeight={120}
         lineClassName="frame-line"
@@ -41,18 +42,19 @@ function FrameNode({ id, data, selected, width }: NodeProps<FrameNodeT>) {
         <button className="frame-dot nodrag" title="Change color" onClick={() => upd(id, { color: data.color + 1 })} />
         {editing || data.focus ? (
           <WrapField
+            node={id}
             className="frame-title nodrag nopan"
             value={data.title}
             autoFocus
             placeholder="Group name"
             onFocus={(e) => { e.target.select(); if (data.focus) upd(id, { focus: false }); setEditing(true); }}
-            onChange={(e) => upd(id, { title: e.target.value.replace(/[\r\n]+/g, " ") })}
+            onText={(v) => upd(id, { title: v })}
             onBlur={() => setEditing(false)}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); (e.target as HTMLElement).blur(); } e.stopPropagation(); }}
           />
         ) : (
           // a plain label: click selects the frame, drag moves it, double-click renames it
-          <span className={`frame-title frame-label${data.title ? "" : " empty"}`} title="Click to select · drag to move · double-click to rename" onDoubleClick={(e) => { e.stopPropagation(); setEditing(true); }}>
+          <span className={`frame-title frame-label${data.title ? "" : " empty"}`} title="Click to select · drag to move · double-click to rename" onDoubleClick={(e) => { e.stopPropagation(); if (!readOnly()) setEditing(true); }}>
             {data.title || "Group name"}
           </span>
         )}

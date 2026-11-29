@@ -4,11 +4,13 @@ import { fileURLToPath } from "node:url";
 
 /**
  * Security headers for the web version (Cloudflare Pages reads dist/_headers; the desktop app ignores the file).
- * Built from the configured Supabase URL so the app may only talk to that project and to Anthropic.
+ * Built from the configured Supabase URL and sync server, so the app may only talk to those and to Anthropic.
  */
-function webHeaders(supabaseUrl: string | undefined): Plugin {
+function webHeaders(supabaseUrl: string | undefined, syncUrl: string | undefined): Plugin {
   const sb = supabaseUrl ? new URL(supabaseUrl) : null;
-  const connect = ["'self'", "https://api.anthropic.com", ...(sb ? [sb.origin, `${sb.protocol === "https:" ? "wss" : "ws"}://${sb.host}`] : [])].join(" ");
+  const sync = syncUrl ? new URL(syncUrl) : null;
+  const both = (u: URL) => [u.origin, `${u.protocol === "https:" ? "wss" : "ws"}://${u.host}`];
+  const connect = ["'self'", "https://api.anthropic.com", ...(sb ? both(sb) : []), ...(sync ? both(sync) : [])].join(" ");
   const common = "default-src 'self'; img-src 'self' data: blob: https:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
   const app = `${common}; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ${connect}`;
   // the shared-board page shows an untrusted, self-contained page in a sandboxed iframe (srcdoc inherits this policy),
@@ -28,7 +30,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd());
   return {
     base: "./",
-    plugins: [react(), webHeaders(env.VITE_SUPABASE_URL)],
+    plugins: [react(), webHeaders(env.VITE_SUPABASE_URL, env.VITE_SYNC_URL)],
     server: { port: 5173, strictPort: true },
     build: {
       rollupOptions: {

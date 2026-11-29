@@ -45,16 +45,18 @@ function LabelEdge(p: EdgeProps) {
   const explicit = !!(p.data as { type?: string } | undefined)?.type;
   const label = typeof p.label === "string" ? p.label : "";
   const [draft, setDraft] = useState(label);
+  const started = useRef(label);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (editing) {
       setDraft(label);
+      started.current = label;
       setTimeout(() => ref.current?.select(), 0);
     }
   }, [editing]); // eslint-disable-line
 
   const commit = () => {
-    setLabel(p.id, draft.trim());
+    if (draft.trim() !== started.current) setLabel(p.id, draft.trim()); // (someone else may have named it meanwhile)
     setEditing(null);
   };
   const full = editing || p.selected || st === "hot";

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
 import type { Board } from "../types";
 import { download } from "./backend";
+import { UsernameForm } from "../collab/Username";
 
 /** Settings → Account (web version): who is signed in, moving boards in and out, shared links, deleting the account. */
 export function AccountTab() {
@@ -13,6 +14,10 @@ export function AccountTab() {
   const [shares, setShares] = useState<{ boardId: string; url: string }[] | null>(null);
   const [confirm, setConfirm] = useState("");
   const file = useRef<HTMLInputElement>(null);
+
+  const [left, setLeft] = useState(0);
+  const [lost, setLost] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => { if (acct) api.cloud?.sharedBoards().then(setLost, () => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadShares = () => acct?.shares().then(setShares, (e) => setMsg(e.message));
   useEffect(() => { loadShares(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -63,14 +68,27 @@ export function AccountTab() {
     <>
       <h4>{acct ? "Account" : "Your boards"}</h4>
       {acct ? (
+        <>
+          <div className="set-row">
+            <div className="top"><span className="nm">Signed in as {acct.email}</span></div>
+            {left > 0 && <p className="cb-warn">{left} online board{left === 1 ? " has" : "s have"} edits that haven't been sent yet. Signing out now loses them: wait until you are back online.</p>}
+            <div className="acct-btns"><button disabled={!!busy} onClick={() => run("out", async () => {
+              const n = (await import("../live/session")).unsynced();
+              if (n && !left) { setLeft(n); return; } // say so first; the second click means it
+              await acct.signOut();
+            })}>{left > 0 ? "Sign out anyway" : "Sign out"}</button></div>
+          </div>
+          {api.cloud && <div className="set-row"><UsernameForm label="Save" /><p className="hint">Others invite you to their boards with your username. After a change, the old one stays yours for 30 days.</p></div>}
+        </>
+      ) : api.cloud ? (
         <div className="set-row">
-          <div className="top"><span className="nm">Signed in as {acct.email}</span></div>
-          <div className="acct-btns"><button disabled={!!busy} onClick={() => run("out", acct.signOut)}>Sign out</button></div>
+          <p className="set-sub">Sign in to put boards online and work on them with others. Boards on this computer stay on this computer unless you put one online.</p>
+          <div className="acct-btns"><button className="primary" onClick={() => { useStore.getState().setModal(null); api.cloud!.signIn(); }}>Sign in</button></div>
         </div>
       ) : (
         <p className="set-sub">Boards are kept in this browser only. Download them now and then so you have a copy.</p>
       )}
-      <div className="set-row">
+      {api.web && <div className="set-row">
         <span className="nm">Move boards in and out</span>
         <div className="acct-btns">
           <button disabled={!!busy} onClick={() => file.current?.click()}>{busy === "import" ? "Importing…" : "Import boards…"}</button>
@@ -78,11 +96,11 @@ export function AccountTab() {
         </div>
         <input ref={file} type="file" accept=".json,application/json" multiple hidden onChange={(e) => { importFiles(e.target.files); e.target.value = ""; }} />
         <p className="hint">From the desktop app: pick the files in its <code>boards</code> folder (Windows <code>%APPDATA%\better-notes\boards</code>, Linux <code>~/.config/better-notes/boards</code>, macOS <code>~/Library/Application Support/better-notes/boards</code>). A downloaded file imports here too.</p>
-      </div>
+      </div>}
       {acct && (
         <div className="set-row">
           <span className="nm">Shared links</span>
-          {shares === null ? <p className="hint">Loading…</p> : shares.length === 0 ? <p className="hint">None. The Share button makes a read-only link to a board.</p> : (
+          {shares === null ? <p className="hint">Loading…</p> : shares.length === 0 ? <p className="hint">None. Share → Read-only page makes a link to a board.</p> : (
             <ul className="acct-shares">
               {shares.map((s) => (
                 <li key={s.boardId}>
@@ -97,7 +115,8 @@ export function AccountTab() {
       {acct && (
         <div className="set-row">
           <span className="nm">Delete account</span>
-          <p className="hint">Deletes your account and every board, chat and shared link in it, for good. Download your boards first if you want to keep them. Type DELETE to confirm.</p>
+          <p className="hint">Deletes your account and every online board you own, with its chats and shared links, for good{api.web ? ". Download your boards first if you want to keep them" : ". Boards on this computer stay"}. Type DELETE to confirm.</p>
+          {lost.length > 0 && <p className="cb-warn">Other people would lose: {lost.map((b) => b.name || "Untitled").join(", ")}. To keep one for them, hand it over first (Share → the person → Make owner).</p>}
           <div className="acct-btns">
             <input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="DELETE" style={{ width: 120 }} />
             <button className="danger" disabled={confirm !== "DELETE" || !!busy} onClick={() => run("delete", acct.deleteAccount)}>Delete my account</button>

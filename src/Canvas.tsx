@@ -11,6 +11,9 @@ import { setSpawn } from "./spawn";
 import { boxRect, CARD_W, descendants, frameSize, parentMap } from "./layout";
 import { fullH } from "./heights";
 import SearchBar from "./SearchBar";
+import { Peers, holdDrag, usePeerDrag } from "./collab/Presence";
+import { readOnly } from "./live/current";
+import { useLive } from "./live/state";
 
 
 const minimapColor = (n: Node) => (isFrame(n as AppNode) ? "transparent" : KIND_COLOR[(n.data as { kind: string }).kind] ?? "#888");
@@ -43,6 +46,8 @@ export default function Canvas() {
   const cardDefault = useStore((s) => s.cardDefault);
   const fitTick = useStore((s) => s.fitTick);
   const animating = useStore((s) => s.animating);
+  const viewer = useLive((s) => s.id !== null && s.role === "viewer");
+  const peerDrag = usePeerDrag();
   const { onNodesChange, onEdgesChange, onConnect, addCard, addFrame } = useStore.getState();
   const rf = useReactFlow();
   const wrap = useRef<HTMLDivElement>(null);
@@ -191,6 +196,7 @@ export default function Canvas() {
         else st.undo();
         return;
       }
+      if (readOnly() && !st.modal && !isTyping(e.target) && !e.altKey && ((e.ctrlKey || e.metaKey) ? ["e", "l", "g"] : ["n", "f", "1", "2", "3", "4", "5", "tab", "enter"]).includes(e.key.toLowerCase())) return; // view only
       if (!term && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         st.setSearchOpen(true);
@@ -286,6 +292,7 @@ export default function Canvas() {
       const x1 = e.clientX - r.left, y1 = e.clientY - r.top;
       if (Math.hypot(x1 - m.x0, y1 - m.y0) < 4) {
         if (m.add) { useStore.getState().selectIds([], false); return; }
+        if (readOnly()) return;
         // double-click on empty canvas: new card right there (Alt + double-click: a new frame), kept selected through the trailing click
         const eat = (ev: Event) => ev.stopPropagation();
         window.addEventListener("click", eat, { capture: true, once: true });
@@ -406,7 +413,18 @@ export default function Canvas() {
     dropT.current.id = id;
     if (id) document.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"]`)?.classList.add("drop-target");
   };
+  // on an online board the others get the new places when it is dropped, not every step on the way
+  const dragOn = useRef(false);
+  const holding = (on: boolean) => { dragOn.current = on; holdDrag(on); };
+  useEffect(() => {
+    const up = () => { if (dragOn.current) setTimeout(() => { if (dragOn.current) holding(false); }, 300); }; // a drag that ended without its stop event
+    window.addEventListener("mouseup", up, true);
+    window.addEventListener("touchend", up, true);
+    window.addEventListener("blur", up);
+    return () => { window.removeEventListener("mouseup", up, true); window.removeEventListener("touchend", up, true); window.removeEventListener("blur", up); holdDrag(false); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const dragBegin = (e: MouseEvent | TouchEvent, node: Node, dragged: Node[]) => {
+    holding(true);
     dragStart(e, node);
     // dragged frames (and frames inside them) can't be the target
     const all = useStore.getState().board.nodes;
@@ -466,6 +484,12 @@ export default function Canvas() {
           });
         }
         const c = prev.get(n.id);
+        const pd = n.dragging ? undefined : peerDrag?.[n.id];
+        if (pd) {
+          const plain = make;
+          key += `|${pd[0]},${pd[1]}`;
+          make = () => { const o = plain(); return { ...o, position: { x: pd[0], y: pd[1] }, className: `${o.className ?? ""} peer-drag` } as AppNode; };
+        }
         const o = c && c.src === n && c.key === key ? c.out : make();
         next.set(n.id, { src: n, key, out: o });
         return o;
@@ -473,7 +497,7 @@ export default function Canvas() {
       nodeCache.current = next;
       return out;
     },
-    [board.nodes, hiddenIds, cardDefault],
+    [board.nodes, hiddenIds, cardDefault, peerDrag],
   );
   const lineMode = useStore((s) => s.lineMode);
   const showMap = useStore((s) => s.showMap);
@@ -512,6 +536,7 @@ export default function Canvas() {
 
   const openMenu = (e: { clientX: number; clientY: number; preventDefault(): void }) => {
     e.preventDefault();
+    if (readOnly()) return;
     const p = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
     const r = canvasRect();
     setMenu({ x: e.clientX - r.left, y: e.clientY - r.top, fx: p.x, fy: p.y });
@@ -597,9 +622,9 @@ export default function Canvas() {
           const cursor = pt ? rf.screenToFlowPosition({ x: pt.clientX, y: pt.clientY }) : undefined;
           markDrop(null);
           const ids = (dragged?.length ? dragged : [node]).map((n) => n.id);
-          setTimeout(() => useStore.getState().dropInto(ids, target, cursor), 0);
+          setTimeout(() => { useStore.getState().dropInto(ids, target, cursor); holding(false); }, 0);
         }}
-        onEdgeDoubleClick={(_, e) => useStore.getState().setEditingEdge(e.id)}
+        onEdgeDoubleClick={(_, e) => !readOnly() && useStore.getState().setEditingEdge(e.id)}
         onPaneContextMenu={openMenu}
         onNodeContextMenu={(e) => { if (isBlank(e.target)) openMenu(e); }}
         zoomOnScroll={false}
@@ -612,11 +637,14 @@ export default function Canvas() {
         maxZoom={2}
         fitView
         fitViewOptions={{ padding: 0.3, maxZoom: 1 }}
-        deleteKeyCode={["Delete", "Backspace"]}
+        deleteKeyCode={viewer ? null : ["Delete", "Backspace"]}
+        nodesDraggable={!viewer}
+        nodesConnectable={!viewer}
         proOptions={{ hideAttribution: true }}
         colorMode={light ? "light" : "dark"}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="var(--dots)" />
+        <Peers />
         {showMap && <MiniMap
           pannable
           zoomable

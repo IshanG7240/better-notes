@@ -202,7 +202,7 @@ export function SettingsModal() {
   const [budget, setBudget] = useState(String(settings.budget));
   const TABS = [
     ["ai", "sparkle", "AI & usage"], ["canvas", "canvas", "Canvas"], ["input", "hand", "Touchpad & mouse"], ["look", "type", "Appearance"],
-    ...(api.web ? [["account", "user", api.account ? "Account" : "Your boards"] as const] : []),
+    ...(api.web || api.cloud ? [["account", "user", api.cloud || api.account ? "Account" : "Your boards"] as const] : []),
   ] as const;
   return (
     <div className="overlay" onMouseDown={() => setModal(null)}>

@@ -18,16 +18,16 @@ function Item({ it, depth }: { it: TreeItem; depth: number }) {
         <div className="ol-main">
           <div className="ol-titleline">
             {it.edgeLabel && <span className="ol-edge">{it.edgeLabel} →</span>}
-            <Title className="ol-title" value={n.data.title} placeholder="Untitled" onChange={(v) => update(n.id, { title: v })} />
+            <Title id={n.id} className="ol-title" value={n.data.title} placeholder="Untitled" onChange={(v) => update(n.id, { title: v })} />
             {it.frame && <span className="ol-frame">{it.frame}</span>}
-            <span className="ol-actions">
+            <span className="ol-actions edit-tools">
               <button title="Smaller text" onClick={() => useStore.getState().bumpFont(n.id, -0.15)}>A−</button>
               <button title="Bigger text" onClick={() => useStore.getState().bumpFont(n.id, 0.15)}>A+</button>
               <button title="Add child" onClick={() => addChild(n.id)}><Icon name="plus" size={13} /></button>
               <button title="Delete card" onClick={() => remove(n.id)}><Icon name="x" size={13} /></button>
             </span>
           </div>
-          <Notes value={n.data.bullets} onChange={(v) => update(n.id, { bullets: v })} />
+          <Notes id={n.id} value={n.data.bullets} onChange={(v) => update(n.id, { bullets: v })} />
         </div>
       </div>
       {it.children.map((c) => (
@@ -49,7 +49,7 @@ export default function Outline() {
       <div className="ol-head">
         <h2>{name || "Untitled"}</h2>
         <div className="spacer" />
-        <button onClick={addRoot}><Icon name="plus" size={13} /> Card</button>
+        <button className="edit-tools" onClick={addRoot}><Icon name="plus" size={13} /> Card</button>
         <button
           onClick={() => {
             navigator.clipboard.writeText(toMarkdown(name, nodes, edges));

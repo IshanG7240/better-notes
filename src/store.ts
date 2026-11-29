@@ -1,5 +1,6 @@
 import { api } from "./api";
 import { create } from "zustand";
+import { asAI, isLive, later, leaving, live, readOnly } from "./live/current";
 import {
   applyEdgeChanges,
   applyNodeChanges,
@@ -44,6 +45,8 @@ import { spaceOut, tidy, fitFrames } from "./tidy";
 import { flowEdges, isLinkType, type LinkType } from "./linktypes";
 
 const uid = () => crypto.randomUUID().slice(0, 8);
+/** board ids are shared between accounts online: long enough never to meet */
+const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 
 const filePrefs: Record<string, unknown> = (() => { try { return api.prefs.all(); } catch { return {}; } })();
 function pref<T>(key: string, def: T): T {
@@ -60,6 +63,9 @@ function setPref(key: string, v: unknown) {
   filePrefs[key] = v;
   try { api.prefs.set(key, v); } catch { /* ignore */ }
 }
+
+/** this person's own card width, text size and font (an online board has its own) */
+export const prefLook = () => ({ cardW: pref("cardDefault", 480), fs: pref("fontScale", 1), font: pref<"sans" | "serif" | "mono">("fontFamily", "sans") });
 
 const arrow = { type: MarkerType.ArrowClosed, color: "#7b8494" };
 const mkEdge = (source: string, target: string, label = "", ghost = false, type?: string): NoteEdge => ({
@@ -168,7 +174,12 @@ interface State {
   setAskDraft(t: string): void;
   clearToast(): void;
   saveNow(): Promise<void>;
-  newBoard(): Promise<void>;
+  newBoard(where?: { cloud: true; groupId?: string }): Promise<void>;
+  /** make an online copy of a board on this computer, and open it */
+  putOnline(id: string, groupId?: string): Promise<void>;
+  /** the open board can't stay open (deleted, access ended): go to another one */
+  leaveBoard(id: string): Promise<void>;
+  refreshBoards(): Promise<void>;
   addSampleBoard(): Promise<void>;
   addGuideBoard(): Promise<void>;
   openBoard(id: string): Promise<void>;
@@ -275,11 +286,30 @@ const boardSig = (b: Board) =>
 const savedSig = new Map<string, string>();
 /** Write the board only if its content changed since it was loaded/last saved; bumps "last edited" only then. */
 export async function persistBoard(b: Board): Promise<boolean> {
+  if (isLive(b.id)) { live!.flush(); return false; } // online boards sync as you go
+  if (b.look || api.cloud?.has(b.id)) return false; // (only online boards carry a look: never write one to a file, whatever happened to it)
   const sig = boardSig(b);
   if (savedSig.get(b.id) === sig) return false;
   await api.boards.save({ ...b, updatedAt: Date.now() });
   savedSig.set(b.id, sig);
   return true;
+}
+
+/** Put a board on screen: an online one through its live session, a local one from its file. */
+async function show(id: string, extra: { fitOnly?: string[] } = {}): Promise<boolean> {
+  if (api.cloud?.has(id)) return (await import("./live/session")).openLive(id, extra);
+  if (api.cloud) (await import("./live/session")).cancelOpening();
+  const b = await api.boards.load(id);
+  if (b) useStore.setState((st) => ({ board: b, fitTick: st.fitTick + 1, ...extra }));
+  return !!b;
+}
+/** Save a new board where new boards go (the web version: online; the desktop: this computer) and open it. */
+async function addAndShow(b: Board, extra: { fitOnly?: string[] } = {}, where?: { cloud: true; groupId?: string }) {
+  if (where && api.cloud) await api.cloud.create(b, where.groupId);
+  else await api.boards.save(b);
+  if (!api.cloud?.has(b.id)) useStore.setState((st) => ({ board: b, fitTick: st.fitTick + 1, ...extra }));
+  else await show(b.id, extra);
+  useStore.setState({ boards: await api.boards.list() });
 }
 
 /** An AI turn belongs to the board it started on: stop it (and its spending) before leaving that board. */
@@ -369,12 +399,14 @@ export const useStore = create<State>()((set, get) => ({
   setHover: (hoverId) => set((st) => (st.hoverId === hoverId ? st : { hoverId })),
   canUndo: false,
   canRedo: false,
-  undo: () => stepHistory(-1),
-  redo: () => stepHistory(1),
+  undo: () => (isLive() ? live!.step(-1) : stepHistory(-1)),
+  redo: () => (isLive() ? live!.step(1) : stepHistory(1)),
   fitHead(id) {
     const nodes = get().board.nodes;
     const f = nodes.find((n) => n.id === id);
     if (!f || !isFrame(f) || f.data.collapsed || padTop(id) === FRAME_PAD.top) return;
+    // on an online board every screen measures the title: only whoever is changing it makes the room
+    if (isLive() && (!live!.canEdit || !(f.selected || document.activeElement?.closest(`.react-flow__node[data-id="${CSS.escape(id)}"]`)))) return;
     const { hidden } = collapsedOwners(nodes);
     const inside = descendants(f, nodes).filter((n) => !hidden.has(n.id));
     if (!inside.length) return;
@@ -422,6 +454,7 @@ export const useStore = create<State>()((set, get) => ({
   setDimOpacity(n) { setPref("dimOpacity", n); document.documentElement.style.setProperty("--dim-op", String(n)); set({ dimOpacity: n }); },
   cardDefault: (() => { const w = pref("cardDefault", 480); setCardDefault(w); return w; })(),
   setCardDefault(n) {
+    if (isLive()) return live!.setLook({ cardW: n });
     setPref("cardDefault", n);
     setCardDefault(n);
     set({ cardDefault: n });
@@ -448,10 +481,11 @@ export const useStore = create<State>()((set, get) => ({
     set({ zoomSpeed: n });
   },
   fontFamily: (() => { const f = pref<"sans" | "serif" | "mono">("fontFamily", "sans"); document.documentElement.dataset.font = f; return f; })(),
-  setFontFamily(f) { setPref("fontFamily", f); document.documentElement.dataset.font = f; set({ fontFamily: f }); setTimeout(() => get().organizeLayout("space", true, []), 300); },
+  setFontFamily(f) { if (isLive()) return live!.setLook({ font: f }); setPref("fontFamily", f); document.documentElement.dataset.font = f; set({ fontFamily: f }); setTimeout(() => get().organizeLayout("space", true, []), 300); },
   fontScale: pref("fontScale", 1),
   setFontScale(n) {
     const v = Math.round(Math.max(0.7, Math.min(1.8, n)) * 100) / 100;
+    if (isLive()) return live!.setLook({ fs: v });
     setPref("fontScale", v);
     document.documentElement.style.setProperty("--fs", String(v));
     set({ fontScale: v });
@@ -489,30 +523,33 @@ export const useStore = create<State>()((set, get) => ({
     if (!pref("guideSeeded", false)) {
       // one-time (first launch, or the first launch after an update): the Getting started board, opened
       setPref("guideSeeded", true);
-      guide = { id: uid(), name: GUIDE_NAME, ...guideBoard(), updatedAt: Date.now() + 2000 };
+      guide = { id: newId(), name: GUIDE_NAME, ...guideBoard(), updatedAt: Date.now() + 2000 };
       await api.boards.save(guide);
       if (boards.length) set({ note: "New: a Getting started board (in the sidebar), and press ? any time for help." });
       boards = await api.boards.list();
     }
     if (!boards.length) {
-      const b: Board = { id: uid(), name: "My first board", ...welcome(), updatedAt: Date.now() };
+      const b: Board = { id: newId(), name: "My first board", ...welcome(), updatedAt: Date.now() };
       await api.boards.save(b);
       boards = await api.boards.list();
     }
-    let first = await api.boards.load(boards[0].id);
+    let open = boards[0].id;
     let seeded = false;
     if (!pref("sampleSeeded", false)) {
       // one-time: add the sample board and open it
       setPref("sampleSeeded", true);
-      const sb: Board = { id: uid(), name: "Sample · Food-delivery architecture", ...sampleBoard(), updatedAt: Date.now() + 1000 };
+      const sb: Board = { id: newId(), name: "Sample · Food-delivery architecture", ...sampleBoard(), updatedAt: Date.now() + 1000 };
       await api.boards.save(sb);
       boards = await api.boards.list();
-      first = sb;
+      open = sb.id;
       seeded = true;
     }
-    if (guide) { first = guide; seeded = true; set({ fitOnly: ["gf0", "gf1"] }); }
-    set((st) => ({ boards, board: first!, fitTick: st.fitTick + 1 }));
-    if (seeded) setTimeout(() => get().organizeLayout("space", true, []), 1200); // sample positions predate the wider default cards
+    if (guide) { open = guide.id; seeded = true; }
+    set({ boards });
+    const extra = guide ? { fitOnly: ["gf0", "gf1"] } : {};
+    // the last board may be online and out of reach: then the next one that opens
+    if (!(await show(open, extra))) for (const b of boards) if (b.id !== open && !api.cloud?.has(b.id) && (await show(b.id))) break;
+    if (seeded) later(() => get().organizeLayout("space", true, []), 1200); // sample positions predate the wider default cards
     if (!settings.hasKey && !api.web) set({ modal: "settings" }); // the web version has no AI yet: nothing to set up
   },
 
@@ -524,53 +561,69 @@ export const useStore = create<State>()((set, get) => ({
     await persistBoard(get().board);
     set({ boards: await api.boards.list() });
   },
-  async newBoard() {
+  async newBoard(where) {
     await stopAskForSwitch(get);
     await get().saveNow();
-    const b: Board = { id: uid(), name: "Untitled", nodes: [], edges: [], updatedAt: Date.now() };
-    await api.boards.save(b);
-    set({ board: b, boards: await api.boards.list() });
+    await addAndShow({ id: newId(), name: "Untitled", nodes: [], edges: [], updatedAt: Date.now() }, {}, where);
   },
   async addGuideBoard() {
     await stopAskForSwitch(get);
     await get().saveNow();
-    const gb: Board = { id: uid(), name: GUIDE_NAME, ...guideBoard(), updatedAt: Date.now() };
-    await api.boards.save(gb);
-    set((st) => ({ board: gb, modal: null, fitOnly: ["gf0", "gf1"], fitTick: st.fitTick + 1 }));
-    set({ boards: await api.boards.list() });
-    setTimeout(() => get().organizeLayout("space", true, []), 1200);
+    set({ modal: null });
+    await addAndShow({ id: newId(), name: GUIDE_NAME, ...guideBoard(), updatedAt: Date.now() }, { fitOnly: ["gf0", "gf1"] });
+    later(() => get().organizeLayout("space", true, []), 1200);
   },
   async addSampleBoard() {
     await stopAskForSwitch(get);
     await get().saveNow();
-    const sb: Board = { id: uid(), name: "Sample · Food-delivery architecture", ...sampleBoard(), updatedAt: Date.now() };
-    await api.boards.save(sb);
-    set((st) => ({ board: sb, boards: st.boards, fitTick: st.fitTick + 1 }));
-    set({ boards: await api.boards.list() });
-    setTimeout(() => get().organizeLayout("space", true, []), 1200);
+    await addAndShow({ id: newId(), name: "Sample · Food-delivery architecture", ...sampleBoard(), updatedAt: Date.now() });
+    later(() => get().organizeLayout("space", true, []), 1200);
+  },
+  async putOnline(id, groupId) {
+    await stopAskForSwitch(get);
+    await get().saveNow();
+    const b = id === get().board.id ? get().board : await api.boards.load(id);
+    if (!b) return;
+    const nodes = b.nodes.filter((n) => !n.data.ghost);
+    const have = new Set(nodes.map((n) => n.id));
+    await addAndShow({ ...b, id: newId(), nodes, edges: b.edges.filter((e) => !e.data?.ghost && have.has(e.source) && have.has(e.target)), look: prefLook(), updatedAt: Date.now() }, {}, { cloud: true, groupId });
+    set({ note: "This is the online copy. The one on this computer stays as it was, as a backup." });
   },
   async openBoard(id) {
     if (id === get().board.id) return;
     await stopAskForSwitch(get);
     await get().saveNow();
-    const b = await api.boards.load(id);
-    if (b) set((st) => ({ board: b, fitTick: st.fitTick + 1 }));
+    await show(id);
   },
   async setBoardGroup(id, name) {
     await api.boards.setGroup(id, name);
     set({ boards: await api.boards.list() });
   },
+  async refreshBoards() { set({ boards: await api.boards.list() }); },
+  async leaveBoard(id) {
+    if (id !== get().board.id) return;
+    let boards = await api.boards.list();
+    set({ boards });
+    for (const b of boards) if (b.id !== id && (await show(b.id))) return;
+    const b: Board = { id: newId(), name: "Untitled", nodes: [], edges: [], updatedAt: Date.now() };
+    await addAndShow(b);
+  },
   async deleteBoard(id) {
     if (id === get().board.id) await stopAskForSwitch(get);
-    await api.boards.remove(id);
+    const cloud = api.cloud?.has(id);
+    if (cloud) {
+      leaving.add(id); // its live session ends without a message
+      try { await api.cloud!.remove(id); } catch (e) { leaving.delete(id); set({ error: (e as Error).message }); return; }
+    } else await api.boards.remove(id);
     api.chat.kill(id);
+    if (cloud) await (await import("./live/session")).forget(id);
     let boards = await api.boards.list();
     if (!boards.length) {
-      const b: Board = { id: uid(), name: "Untitled", nodes: [], edges: [], updatedAt: Date.now() };
+      const b: Board = { id: newId(), name: "Untitled", nodes: [], edges: [], updatedAt: Date.now() };
       await api.boards.save(b);
       boards = await api.boards.list();
     }
-    if (id === get().board.id) set({ board: (await api.boards.load(boards[0].id))! });
+    if (id === get().board.id) for (const b of boards) if (b.id !== id && (await show(b.id))) break;
     set({ boards });
   },
   rename: (name) => set((s) => ({ board: { ...s.board, name } })),
@@ -1192,11 +1245,13 @@ export const useStore = create<State>()((set, get) => ({
   undoAsk() {
     const u = get().askUndo;
     if (!u || u.board.id !== get().board.id) return;
+    if (isLive()) { live!.undoAI(); set({ askUndo: null }); return; } // only what the assistant did: others may have worked on the board since
     set({ board: u.board, askUndo: null });
   },
   applyAgentOps(p) {
     const r = run;
-    if (!r || get().board.id !== r.boardId) return;
+    if (!r || get().board.id !== r.boardId || readOnly()) return;
+    asAI(() => {
     const mode = get().agentMode;
     const touched: string[] = [];
     const nodes = (p.nodes ?? []).filter((n) => !r.applied.has("n:" + n.id));
@@ -1268,6 +1323,7 @@ export const useStore = create<State>()((set, get) => ({
       set((st) => ({ aiTouched: { ...st.aiTouched, ...Object.fromEntries(touched.map((id) => [id, now])) } }));
       setTimeout(() => set((st) => ({ aiTouched: Object.fromEntries(Object.entries(st.aiTouched).filter(([, t]) => Date.now() - t < 2800)) })), 3000);
     }
+    });
   },
   setAskOpen: (askOpen) => set({ askOpen }),
   loadAsk(boardId) {
@@ -1297,15 +1353,16 @@ export const useStore = create<State>()((set, get) => ({
     const fail = (msg: string) => {
       if (get().board.id !== boardId) {
         run = null;
-        (absorbUntil = Math.min(absorbUntil, Date.now() + 2500)), set({ asking: false, busy: null, askPending: null, askLive: [], askStream: "" });
+        endTurn(), set({ asking: false, busy: null, askPending: null, askLive: [], askStream: "" });
         return;
       }
       const log = [...get().askLog, { id: uid(), q: label, a: msg, t: Date.now(), added: 0, edited: 0, links: 0, steps: 0, error: true }];
       save(log);
       run = null;
-      (absorbUntil = Math.min(absorbUntil, Date.now() + 2500)), set({ asking: false, busy: null, askPending: null, askLive: [], askStream: "", askLog: log });
+      endTurn(), set({ asking: false, busy: null, askPending: null, askLive: [], askStream: "", askLog: log });
     };
     settleUndo(10 * 60 * 1000); // the whole assistant turn is one undo step
+    if (isLive()) live!.startAI();
     run = { boardId, snapshot: board, refs: new Map(), applied: new Set(), counts: { added: 0, edited: 0, links: 0, removed: 0, unlinked: 0, grouped: 0 }, notes: [] };
     set({ askStream: "", askUndo: null, asking: true, busy: mode === "ask" ? "Thinking…" : label, askPending: label, askOpen: true, askLive: ["Reading the board…"], error: null, note: null });
     let res;
@@ -1319,14 +1376,14 @@ export const useStore = create<State>()((set, get) => ({
       if (get().board.id === boardId) fail(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(err));
       return;
     }
-    if (get().board.id !== boardId) { (absorbUntil = Math.min(absorbUntil, Date.now() + 2500)), set({ asking: false, busy: null, askPending: null, askLive: [] }); return; }
+    if (get().board.id !== boardId) { endTurn(), set({ asking: false, busy: null, askPending: null, askLive: [] }); return; }
     if (!res.ok) { fail(res.error); return; }
     const { answer, ops, edits, deletes, unlinks, groups: grp, steps, structure, trace } = res.data;
     const r = run;
-    if (structure && r) applyStructure(structure, r, set, get);
+    if (structure && r) { if (!readOnly()) asAI(() => applyStructure(structure, r, set, get)); }
     else if (mode !== "doc") get().applyAgentOps({ nodes: ops.nodes, edges: ops.edges, edits, deletes, unlinks, groups: grp }); // reconcile anything the live stream missed
     run = null;
-    absorbUntil = Date.now() + 2500; // its follow-up layout passes still belong to it
+    endTurn(Date.now() + 2500); // its follow-up layout passes still belong to it
     const c = r?.counts ?? { added: 0, edited: 0, links: 0, removed: 0, unlinked: 0, grouped: 0 };
     if (mode === "doc") set({ doc: answer, usage: res.usage });
     const entry: AskEntry = {
@@ -1349,7 +1406,7 @@ export const useStore = create<State>()((set, get) => ({
     else if (r && get().agentMode !== "review" && (c.added || c.edited || c.links || c.grouped || (get().agentMode === "full" && (c.removed || c.unlinked)))) set({ askUndo: { entryId: entry.id, board: r.snapshot } });
     const log = [...get().askLog, entry];
     save(log);
-    (absorbUntil = Math.min(absorbUntil, Date.now() + 2500)), set({ asking: false, busy: null, askPending: null, askLive: [], askStream: "", askLog: log, usage: res.usage });
+    endTurn(), set({ asking: false, busy: null, askPending: null, askLive: [], askStream: "", askLog: log, usage: res.usage });
   },
   async cancelAsk() {
     if (!get().asking) return;
@@ -1512,7 +1569,7 @@ function applyStructure(st: StructureResult, r: NonNullable<typeof run>, set: (p
     const now = Date.now();
     set((s2) => ({ aiTouched: { ...s2.aiTouched, ...Object.fromEntries(fresh.map((n) => [n.id, now])) } }));
     // merged cards are taller: clear overlaps and refit frames once real heights are known
-    setTimeout(() => get().organizeLayout("space", true, []), 400);
+    later(() => get().organizeLayout("space", true, []), 400);
     return;
   }
   if (st.kind === "import") {
@@ -1659,14 +1716,14 @@ function applyStructure(st: StructureResult, r: NonNullable<typeof run>, set: (p
     newFrames.forEach((f) => ids.add(f.id));
     blockCards.forEach((c) => ids.add(c.id));
     // real heights are known after render: fit frames and clear overlaps with whatever stayed put
-    setTimeout(() => get().organizeLayout("space", true, []), 1400);
+    later(() => get().organizeLayout("space", true, []), 1400);
     r.counts.grouped += st.sections.length;
     r.counts.edited += st.renames.length;
     r.notes.push(`arranged ${cards.length} cards into sections ${st.sections.map((q) => `"${q.title}" (${q.ids.length})`).join(", ")}`);
   }
   // real card heights are known only after render: lay the block out again with them
-  setTimeout(() => relayout(ids, set, get), 350);
-  setTimeout(() => relayout(ids, set, get), 1000);
+  later(() => relayout(ids, set, get), 350);
+  later(() => relayout(ids, set, get), 1000);
 }
 
 /** Put each group's cards in a fresh labelled frame in free space (2 cards wide), then re-organize around them. */
@@ -1698,7 +1755,7 @@ function applyGroups(groups: { title: string; members: string[] }[], set: (p: Pa
     }
     return { board: { ...st.board, nodes: [...frames, ...nodes.map((n) => (moved.has(n.id) ? { ...n, position: moved.get(n.id)! } : n))] } };
   });
-  setTimeout(() => get().organizeLayout("space", true, []), 150);
+  later(() => get().organizeLayout("space", true, []), 150);
 }
 
 function applyOps(ops: GraphOps, set: (p: Partial<State> | ((s: State) => Partial<State>)) => void, get: () => State, o: { refs?: Map<string, string>; ghost?: boolean } = {}): string[] {
@@ -1753,7 +1810,7 @@ function applyOps(ops: GraphOps, set: (p: Partial<State> | ((s: State) => Partia
   }));
   // once the new cards have real sizes: frames grow to hold them, neighbours step aside
   const ids = fresh.map((n) => n.id);
-  if (ids.length) { setTimeout(() => get().makeRoom(ids), 450); setTimeout(() => get().makeRoom(ids), 1300); }
+  if (ids.length) { later(() => get().makeRoom(ids), 450); later(() => get().makeRoom(ids), 1300); }
   return ids;
 }
 
@@ -1857,11 +1914,17 @@ const shelved = new Map<string, { past: Snap[]; future: Snap[]; committed: Snap 
 let absorbFrom = 0, absorbUntil = 0, lastPush = 0;
 /** Start one undo step for an action and its follow-up passes (inside a running one: just extend it). */
 export function settleUndo(ms = 2500) {
+  if (isLive()) { live!.settle(ms); return; }
   const now = Date.now();
   if (now < absorbUntil) { absorbUntil = Math.max(absorbUntil, now + ms); return; }
   commitHistory(); // what you did before this is its own step
   absorbFrom = now;
   absorbUntil = now + ms;
+}
+/** The assistant's turn is over: its undo step closes once its follow-up passes are done. */
+function endTurn(until = Math.min(absorbUntil, Date.now() + 2500)) {
+  absorbUntil = until;
+  if (isLive()) live!.settleEnd(2500);
 }
 const keyOf = (b: Snap) =>
   JSON.stringify([
@@ -1874,7 +1937,7 @@ const flags = () => useStore.setState({ canUndo: past.length > 0, canRedo: futur
 function commitHistory() {
   clearTimeout(histTimer);
   const b = useStore.getState().board;
-  if (b.id !== histBoard) return;
+  if (b.id !== histBoard || isLive(b.id)) return;
   const key = keyOf(snapOf(b));
   if (key === committedKey) return;
   const now = Date.now();
@@ -1909,10 +1972,11 @@ useStore.subscribe((s, prev) => {
   if (s.board === prev.board) return;
   if (s.board.id !== histBoard) {
     if (histBoard) {
-      shelved.set(histBoard, { past, future, committed, committedKey });
+      if (committed) shelved.set(histBoard, { past, future, committed, committedKey });
       if (shelved.size > 15) shelved.delete(shelved.keys().next().value!);
     }
     histBoard = s.board.id;
+    if (isLive(histBoard)) { clearTimeout(histTimer); past = []; future = []; committed = null; committedKey = ""; return; } // online boards undo through their session
     const back = shelved.get(histBoard);
     shelved.delete(histBoard);
     past = back?.past ?? [];
@@ -1924,6 +1988,7 @@ useStore.subscribe((s, prev) => {
     flags();
     return;
   }
+  if (isLive(histBoard)) return;
   // selection / hover / measuring don't make an undo step: skip the full-board JSON compare for those
   if (s.board.edges === prev.board.edges && s.board.name === prev.board.name && onlyViewStateChanged(s.board.nodes, prev.board.nodes)) return;
   clearTimeout(histTimer);
@@ -1932,5 +1997,5 @@ useStore.subscribe((s, prev) => {
 
 // baseline for "unchanged since opened": taken whenever a different board becomes the active one
 useStore.subscribe((s, prev) => {
-  if (s.board.id !== prev.board.id) savedSig.set(s.board.id, boardSig(s.board));
+  if (s.board.id !== prev.board.id && !isLive(s.board.id)) savedSig.set(s.board.id, boardSig(s.board));
 });

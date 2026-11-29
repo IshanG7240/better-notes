@@ -35,6 +35,7 @@ export class Binding {
   private holding = false;
   private applying = false;
   private dead = false;
+  private settleUntil = 0;
   private settleTimer: ReturnType<typeof setTimeout> | undefined;
   private off: () => void;
 
@@ -64,6 +65,7 @@ export class Binding {
   }
 
   stop() {
+    this.holding = false;
     this.flush();
     this.dead = true;
     clearTimeout(this.settleTimer);
@@ -279,15 +281,28 @@ export class Binding {
   /** One undo step for an action and its follow-up passes. */
   settle(ms: number) {
     this.flush();
-    this.undo.stopCapturing();
-    this.undo.captureTimeout = ms + 1000;
+    const until = Date.now() + ms;
+    if (until <= this.settleUntil) return; // inside a longer one
+    if (Date.now() >= this.settleUntil) this.undo.stopCapturing();
+    this.undo.captureTimeout = 1e9;
+    this.arm(until);
+  }
+  /** the action is over: its step closes after `ms` (its follow-up passes still belong to it) */
+  settleEnd(ms: number) { this.flush(); if (Date.now() < this.settleUntil) this.arm(Date.now() + ms); }
+  private arm(until: number) {
+    this.settleUntil = until;
     clearTimeout(this.settleTimer);
-    this.settleTimer = setTimeout(() => { this.undo.captureTimeout = 400; this.undo.stopCapturing(); }, ms);
+    this.settleTimer = setTimeout(() => { this.flush(); this.endSettle(); }, Math.max(0, until - Date.now()));
+  }
+  private endSettle() {
+    clearTimeout(this.settleTimer);
+    this.settleUntil = 0;
+    this.undo.captureTimeout = 400;
+    this.undo.stopCapturing();
   }
   step(dir: -1 | 1) {
     this.flush();
-    clearTimeout(this.settleTimer);
-    this.undo.captureTimeout = 400;
+    this.endSettle();
     if (dir < 0) this.undo.undo(); else this.undo.redo();
     this.undo.stopCapturing();
   }

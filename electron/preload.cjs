@@ -16,6 +16,18 @@ contextBridge.exposeInMainWorld("api", {
     remove: call("boards:remove"),
     setGroup: call("boards:setGroup"),
   },
+  auth: {
+    get: call("auth:get"),
+    set: call("auth:set"),
+    remove: call("auth:remove"),
+    listen: call("auth:listen"),
+    open: call("auth:open"),
+    onCode: (cb) => {
+      const h = (_e, r) => cb(r);
+      ipcRenderer.on("auth:code", h);
+      return () => ipcRenderer.removeListener("auth:code", h);
+    },
+  },
   settings: { get: call("settings:get"), set: call("settings:set") },
   usage: { get: call("usage:get") },
   chat: {
