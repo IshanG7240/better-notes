@@ -54,3 +54,5 @@
 .topbar:has(.livebar, .bell) > * { flex-shrink: 0; }
 .topbar:has(.livebar, .bell) > .board-name { flex: 0 1 230px; min-width: 90px; width: auto; }
 .topbar:has(.livebar, .bell) > .spacer { flex-shrink: 1; }
+.bring { max-height: 190px; overflow: auto; } .bring li > label { display: flex; flex: 1; gap: 8px; align-items: center; min-width: 0; margin: 0; cursor: pointer; font-size: 13.5px; color: var(--text); }
+.bring li input[type="checkbox"] { flex: none; width: auto; margin: 0; } .bring li label span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bring li .hint { flex: none; margin: 0; }

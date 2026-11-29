@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
 import type { Board } from "../types";
 import { download } from "./backend";
+import { BringBoards } from "../collab/BringBoards";
 import { UsernameForm } from "../collab/Username";
 
 /** Settings → Account (web version): who is signed in, moving boards in and out, shared links, deleting the account. */
@@ -97,6 +98,7 @@ export function AccountTab() {
         <input ref={file} type="file" accept=".json,application/json" multiple hidden onChange={(e) => { importFiles(e.target.files); e.target.value = ""; }} />
         <p className="hint">From the desktop app: pick the files in its <code>boards</code> folder (Windows <code>%APPDATA%\better-notes\boards</code>, Linux <code>~/.config/better-notes/boards</code>, macOS <code>~/Library/Application Support/better-notes/boards</code>). A downloaded file imports here too.</p>
       </div>}
+      {acct && api.cloud && !api.web && <BringBoards />}
       {acct && (
         <div className="set-row">
           <span className="nm">Shared links</span>

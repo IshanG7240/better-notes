@@ -177,6 +177,8 @@ interface State {
   newBoard(where?: { cloud: true; groupId?: string }): Promise<void>;
   /** make an online copy of a board on this computer, and open it */
   putOnline(id: string, groupId?: string): Promise<void>;
+  /** online copies of several of this computer's boards, without opening them; what couldn't be copied, and why */
+  copyOnline(ids: string[], onDone?: (n: number) => void): Promise<{ done: number; failed: string[] }>;
   /** the open board can't stay open (deleted, access ended): go to another one */
   leaveBoard(id: string): Promise<void>;
   refreshBoards(): Promise<void>;
@@ -311,6 +313,16 @@ async function addAndShow(b: Board, extra: { fitOnly?: string[] } = {}, where?: 
   else await show(b.id, extra);
   useStore.setState({ boards: await api.boards.list() });
 }
+
+/** a board of this computer as it goes online: no open suggestions, its own id, the look it has here */
+function onlineCopy(b: Board): Board {
+  const nodes = b.nodes.filter((n) => !n.data.ghost);
+  const have = new Set(nodes.map((n) => n.id));
+  return { ...b, id: newId(), nodes, edges: b.edges.filter((e) => !e.data?.ghost && have.has(e.source) && have.has(e.target)), look: prefLook(), updatedAt: Date.now() };
+}
+/** which boards of this computer have an online copy already (this computer's boards → online boards) */
+export const onlineCopies = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem("bn.copies") || "{}"); } catch { return {}; } };
+const noteCopy = (local: string, online: string) => { try { localStorage.setItem("bn.copies", JSON.stringify({ ...onlineCopies(), [local]: online })); } catch { /* only a hint */ } };
 
 /** An AI turn belongs to the board it started on: stop it (and its spending) before leaving that board. */
 async function stopAskForSwitch(get: () => State) {
@@ -584,10 +596,39 @@ export const useStore = create<State>()((set, get) => ({
     await get().saveNow();
     const b = id === get().board.id ? get().board : await api.boards.load(id);
     if (!b) return;
-    const nodes = b.nodes.filter((n) => !n.data.ghost);
-    const have = new Set(nodes.map((n) => n.id));
-    await addAndShow({ ...b, id: newId(), nodes, edges: b.edges.filter((e) => !e.data?.ghost && have.has(e.source) && have.has(e.target)), look: prefLook(), updatedAt: Date.now() }, {}, { cloud: true, groupId });
+    const copy = onlineCopy(b);
+    await addAndShow(copy, {}, { cloud: true, groupId });
+    noteCopy(id, copy.id);
     set({ note: "This is the online copy. The one on this computer stays as it was, as a backup." });
+  },
+  async copyOnline(ids, onDone) {
+    await get().saveNow();
+    const metas = new Map(get().boards.map((b) => [b.id, b]));
+    const groups = new Map<string, string>();
+    const failed: string[] = [];
+    let done = 0;
+    for (const id of ids) {
+      const m = metas.get(id);
+      if (!m || m.cloud) continue;
+      try {
+        const b = await api.boards.load(id);
+        if (!b) throw new Error("couldn't be read");
+        const g = m.group?.trim();
+        if (g && !groups.has(g)) {
+          // only a group nobody else is in: copying must not show the board to anyone
+          const own = api.cloud!.groups().find((x) => x.role === "owner" && x.people === 1 && x.name === g);
+          groups.set(g, own?.id ?? (await api.cloud!.newGroup(g)));
+          await api.cloud!.refresh();
+        }
+        const copy = onlineCopy(b);
+        await api.cloud!.create(copy, g ? groups.get(g) : undefined);
+        noteCopy(id, copy.id);
+        onDone?.(++done);
+      } catch (e) { failed.push(`${m.name || "Untitled"}: ${(e as Error).message}`); }
+    }
+    await api.cloud!.refresh();
+    set({ boards: await api.boards.list() });
+    return { done, failed };
   },
   async openBoard(id) {
     if (id === get().board.id) return;
