@@ -37,7 +37,7 @@ export function AccountTab() {
     for (const f of Array.from(files)) {
       let parsed: unknown;
       try { parsed = JSON.parse(await f.text()); } catch { skipped.push(f.name); continue; }
-      // a board file from the desktop app's boards folder, or a "Download all boards" file
+      // a board file from the desktop app's boards folder, or a "Save all boards to a file" file
       const list = (parsed && typeof parsed === "object" && Array.isArray((parsed as { boards?: unknown }).boards)) ? (parsed as { boards: unknown[] }).boards : [parsed];
       for (const raw of list) {
         const b = raw as Partial<Board>;
@@ -50,7 +50,7 @@ export function AccountTab() {
       }
     }
     useStore.setState({ boards: await api.boards.list() });
-    return `Imported ${n} board${n === 1 ? "" : "s"}.` + (skipped.length ? ` Skipped (not a board file): ${[...new Set(skipped)].join(", ")}.` : "");
+    return `Added ${n} board${n === 1 ? "" : "s"}.` + (skipped.length ? ` Skipped (not a board file): ${[...new Set(skipped)].join(", ")}.` : "");
   });
 
   const exportAll = () => run("export", async () => {
@@ -60,7 +60,7 @@ export function AccountTab() {
       if (b) all.push({ ...b, group: m.group });
     }
     download(`better-notes-${new Date().toLocaleDateString("en-CA")}.json`, JSON.stringify({ app: "better-notes", exportedAt: new Date().toISOString(), boards: all }, null, 1), "application/json");
-    return `Downloaded ${all.length} board${all.length === 1 ? "" : "s"}.`;
+    return `Saved ${all.length} board${all.length === 1 ? "" : "s"}.`;
   });
 
   const name = (id: string) => boards.find((b) => b.id === id)?.name || "(deleted board)";
@@ -89,41 +89,39 @@ export function AccountTab() {
       ) : (
         <p className="set-sub">Boards are kept in this browser only.</p>
       )}
-      {api.web && <div className="set-row">
-        <span className="nm">Move boards in and out</span>
-        <div className="acct-btns">
-          <button disabled={!!busy} onClick={() => file.current?.click()}>{busy === "import" ? "Importing…" : "Import boards…"}</button>
-          <button disabled={!!busy} onClick={exportAll}>{busy === "export" ? "Preparing…" : "Download all boards"}</button>
-        </div>
-        <input ref={file} type="file" accept=".json,application/json" multiple hidden onChange={(e) => { importFiles(e.target.files); e.target.value = ""; }} />
-      </div>}
       {acct && api.cloud && !api.web && <OldCopies />}
-      {acct && (
+      {acct && !!shares?.length && (
         <div className="set-row">
-          <span className="nm">Snapshots</span>
-          {shares === null ? <p className="hint">Loading…</p> : shares.length === 0 ? <p className="hint">None.</p> : (
+          <span className="nm">Pages you've shared</span>
             <ul className="acct-shares">
               {shares.map((s) => (
                 <li key={s.boardId}>
                   <a href={s.url} target="_blank" rel="noreferrer">{name(s.boardId)}</a>
-                  <button disabled={!!busy} onClick={() => run("unshare", async () => { await acct.unshare(s.boardId); await loadShares(); return "Snapshot removed: its link no longer opens."; })}>Remove</button>
+                  <button disabled={!!busy} onClick={() => run("unshare", async () => { await acct.unshare(s.boardId); await loadShares(); return "Removed: its link no longer opens."; })}>Remove</button>
                 </li>
               ))}
             </ul>
-          )}
         </div>
       )}
-      {acct && (
-        <div className="set-row">
-          <span className="nm">Delete account</span>
-          <p className="hint">Deletes your account and all your boards in it. Type DELETE to confirm.</p>
-          {lost.length > 0 && <p className="cb-warn">Other people would lose: {lost.map((b) => b.name || "Untitled").join(", ")}.</p>}
-          <div className="acct-btns">
-            <input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="DELETE" style={{ width: 120 }} />
-            <button className="danger" disabled={confirm !== "DELETE" || !!busy} onClick={() => run("delete", acct.deleteAccount)}>Delete my account</button>
+      {(api.web || acct) && <details className="acct-more">
+        <summary>More</summary>
+        {api.web && <div className="acct-btns">
+          <button disabled={!!busy} onClick={() => file.current?.click()}>{busy === "import" ? "Adding…" : "Add boards from a file…"}</button>
+          <button disabled={!!busy} onClick={exportAll}>{busy === "export" ? "Saving…" : "Save all boards to a file"}</button>
+          <input ref={file} type="file" accept=".json,application/json" multiple hidden onChange={(e) => { importFiles(e.target.files); e.target.value = ""; }} />
+        </div>}
+        {acct && (
+          <div className="set-row">
+            <span className="nm">Delete account</span>
+            <p className="hint">Deletes your account and all your boards in it. Type DELETE to confirm.</p>
+            {lost.length > 0 && <p className="cb-warn">Other people would lose: {lost.map((b) => b.name || "Untitled").join(", ")}.</p>}
+            <div className="acct-btns">
+              <input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="DELETE" style={{ width: 120 }} />
+              <button className="danger" disabled={confirm !== "DELETE" || !!busy} onClick={() => run("delete", acct.deleteAccount)}>Delete my account</button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </details>}
       {msg && <p className="acct-msg">{msg}</p>}
     </>
   );
