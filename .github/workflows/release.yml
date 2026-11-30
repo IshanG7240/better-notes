@@ -36,6 +36,15 @@ jobs:
       - run: npx electron-builder --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      # For PCs that block unsigned apps (Smart App Control): the built app plus windows/, which runs it on Node and Edge.
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pack/build, release | Out-Null
+          Copy-Item -Recurse dist, electron, windows pack/
+          Copy-Item build/icon.png pack/build/
+          Copy-Item package.json, package-lock.json, LICENSE pack/
+          Compress-Archive pack/* release/Better-Notes-windows.zip
       - uses: actions/upload-artifact@v5
         with:
           name: app-${{ matrix.os }}
@@ -45,6 +54,7 @@ jobs:
             release/*.AppImage
             release/*.deb
             release/*.dmg
+            release/*.zip
             release/latest*.yml
 
   release:

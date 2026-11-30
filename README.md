@@ -27,6 +27,7 @@ On the desktop you can also chat about a board with [Claude Code](https://claude
 | System | File |
 | --- | --- |
 | Windows | `Better-Notes-Setup.exe`, or `Better-Notes-portable.exe` (no install) |
+| Windows with Smart App Control | `Better-Notes-windows.zip` ([set up](#windows-with-smart-app-control)) |
 | Linux | `.AppImage` (any distro: `chmod +x`, then run) or `.deb` (Ubuntu/Debian) |
 | macOS | `.dmg`: `arm64` for Apple Silicon, `x64` for Intel |
 
@@ -37,6 +38,23 @@ The apps aren't code-signed, so the first launch shows a warning:
 - **Linux:** if the AppImage closes with a sandbox error, run it with `--no-sandbox`
 
 The Windows installer and the AppImage are set up to update themselves. For the others, download the new version.
+
+### Windows with Smart App Control
+
+Some Windows 11 PCs block unsigned apps outright ("An Application Control policy has blocked this file"), with no
+**Run anyway**. There, the same desktop app runs on parts Windows already trusts: [Node.js](https://nodejs.org) 22.15 or
+newer, with Microsoft Edge as its window. It has the same features, the Claude Code panel included, and keeps boards in
+the same folder.
+
+Unzip `Better-Notes-windows.zip` somewhere you'll keep it, then in that folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File windows\install.ps1
+```
+
+It adds **Better Notes** to the desktop and Start menu. `-Uninstall` removes them. To update, unzip the new version over
+the folder and run it again. (It also works in a clone of this repository.) If Windows blocks the terminal component,
+everything else still works.
 
 ## Your data
 

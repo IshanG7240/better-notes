@@ -113,5 +113,6 @@ Tests: `npm test`. The database and server tests need `BN_TEST_URL`, `BN_TEST_AN
 
 ## What the web version doesn't have
 
-The Claude Code panel (terminal and chat) needs Claude Code installed on the computer, so it is desktop-only. The
+The Claude Code panel (terminal and chat) needs Claude Code installed on the computer, so it is desktop-only (on
+Windows PCs that block the installer, see *Windows with Smart App Control* in the README). The
 assistant panel, Ctrl+K and every other AI action work in the browser with an API key.

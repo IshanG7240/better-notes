@@ -7,12 +7,13 @@ import { execFileSync, spawn } from "node:child_process";
 import os from "node:os";
 import http from "node:http";
 import { randomBytes } from "node:crypto";
-import pty from "@lydell/node-pty";
 import { runAgent } from "./agent.mjs";
 import { runImport, runArrange, runCondense } from "./structure.mjs";
 import { costOf } from "./pricing.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+// the terminal's native module is loaded apart, so a system that blocks it still gets everything else
+const pty = await import("@lydell/node-pty").then((m) => m.default ?? m, (e) => { console.warn("terminal unavailable:", e.message); return null; });
 app.setName("better-notes");
 if (process.env.BN_DATA) app.setPath("userData", process.env.BN_DATA); // dev/testing aid
 
@@ -376,7 +377,7 @@ function claudeCommand(env) {
 /** its own tmux server; a test copy of the app (BN_DATA) gets another, so it never touches the real one's sessions */
 const TMUX = process.env.BN_DATA ? `better-notes-${Buffer.from(process.env.BN_DATA).toString("hex").slice(-24)}` : "better-notes";
 let tmuxOk = null;
-/** tmux keeps terminal sessions alive between board switches. Not available on Windows (or if not installed): sessions then last while the panel is open. */
+/** tmux keeps terminal sessions alive between board switches, and after the app closes. Where it isn't there (Windows, or not installed), `kept` does the first. */
 function hasTmux(env) {
   if (tmuxOk === null) {
     if (isWin) tmuxOk = false;
@@ -389,15 +390,28 @@ function hasTmux(env) {
 const workspaceRoot = () => path.join(dataDir(), "workspaces");
 const workspaceDir = (id) => path.join(workspaceRoot(), safeId(id));
 const sessionName = (id) => "bn-" + safeId(id);
-let term = null;
+let term = null; // the terminal on screen
+/** without tmux: each board's terminal, left running while the app is open, with what it printed lately */
+const kept = new Map(); // board id → { proc, output, dir }
+const KEEP_OUTPUT = 400_000;
 
+/** take the terminal off screen: a kept one stays running, a tmux client just detaches */
 function closePty() {
-  if (term) {
+  if (term && ![...kept.values()].some((k) => k.proc === term)) {
     try {
       term.kill();
     } catch {}
-    term = null;
   }
+  term = null;
+}
+function endKept(id) {
+  const k = kept.get(id);
+  if (!k) return;
+  kept.delete(id);
+  if (term === k.proc) term = null;
+  try {
+    k.proc.kill();
+  } catch {}
 }
 
 const CLAUDE_MD = `# Better Notes workspace
@@ -439,34 +453,59 @@ ipcMain.handle("chat:open", async (e, { boardId, cols, rows, dir: want }) => {
   const sys = `The user is chatting from the Better Notes app. Their current board is in ${bd}/board.md (outline) and ${bd}/board.json (raw). Re-read board.md when they mention the board or their notes.${custom ? ` Your working folder is ${custom}; the user may want help with that project.` : ""} Be concise and structured.`.replace(/'/g, "");
   const env = { ...cliEnv(), TERM: "xterm-256color", COLORTERM: "truecolor" };
   const size = { name: "xterm-256color", cols: cols || 100, rows: rows || 30, cwd: dir, env };
-  if (hasTmux(env)) {
+  const show = (data) => !e.sender.isDestroyed() && e.sender.send("chat:data", data);
+  const failed = (why) => {
+    show(`\r\nCouldn't start Claude Code (${why}).\r\nInstall it from https://claude.com/claude-code and make sure \`claude\` works in a terminal.\r\n`);
+    return false;
+  };
+  if (!pty) return failed("this system blocked the terminal component; the chat view still works");
+  const id = safeId(boardId);
+  const tmux = hasTmux(env);
+  const old = kept.get(id);
+  if (old && old.dir === dir) {
+    // still running from before: put back what it showed; a change of size makes it redraw
+    term = old.proc;
+    show(old.output);
     try {
-      execFileSync("tmux", ["-L", TMUX, "has-session", "-t", name], { env, stdio: "ignore" });
-    } catch {
-      execFileSync(
-        "tmux",
-        ["-L", TMUX, "new-session", "-d", "-s", name, "-c", dir, "-x", String(cols || 100), "-y", String(rows || 30), `claude ${custom ? `--add-dir '${workspaceRoot()}' ` : ""}--append-system-prompt '${sys}'; exec "\${SHELL:-bash}"`],
-        { env },
-      );
-      execFileSync("tmux", ["-L", TMUX, "set-option", "-t", name, "status", "off"], { env });
-      execFileSync("tmux", ["-L", TMUX, "set-option", "-t", name, "mouse", "on"], { env });
-    }
-    term = pty.spawn("tmux", ["-L", TMUX, "attach-session", "-t", name], size);
-  } else {
-    // no tmux (Windows, or not installed): run Claude Code straight in the pty, then drop to a shell when it exits
-    const [cmd, pre] = claudeCommand(env);
-    const args = [...pre, ...(custom ? ["--add-dir", workspaceRoot()] : []), "--append-system-prompt", sys];
-    try {
-      term = pty.spawn(cmd, args, size);
-    } catch (err) {
-      if (!e.sender.isDestroyed()) e.sender.send("chat:data", `\r\nCouldn't start Claude Code (${err?.message || err}).\r\nInstall it from https://claude.com/claude-code and make sure \`claude\` works in a terminal.\r\n`);
-      return false;
-    }
+      term.resize(size.cols, size.rows + 1);
+      term.resize(size.cols, size.rows);
+    } catch {}
+    return true;
   }
-  const mine = term;
-  term.onData((d) => !e.sender.isDestroyed() && e.sender.send("chat:data", d));
-  term.onExit(() => {
-    if (term !== mine) return; // replaced or closed on purpose (board switch, panel closed): not a lost session
+  endKept(id);
+  let proc;
+  try {
+    if (tmux) {
+      try {
+        execFileSync("tmux", ["-L", TMUX, "has-session", "-t", name], { env, stdio: "ignore" });
+      } catch {
+        execFileSync(
+          "tmux",
+          ["-L", TMUX, "new-session", "-d", "-s", name, "-c", dir, "-x", String(cols || 100), "-y", String(rows || 30), `claude ${custom ? `--add-dir '${workspaceRoot()}' ` : ""}--append-system-prompt '${sys}'; exec "\${SHELL:-bash}"`],
+          { env },
+        );
+        execFileSync("tmux", ["-L", TMUX, "set-option", "-t", name, "status", "off"], { env });
+        execFileSync("tmux", ["-L", TMUX, "set-option", "-t", name, "mouse", "on"], { env });
+      }
+      proc = pty.spawn("tmux", ["-L", TMUX, "attach-session", "-t", name], size);
+    } else {
+      // no tmux (Windows, or not installed): run Claude Code straight in the pty
+      const [cmd, pre] = claudeCommand(env);
+      proc = pty.spawn(cmd, [...pre, ...(custom ? ["--add-dir", workspaceRoot()] : []), "--append-system-prompt", sys], size);
+    }
+  } catch (err) {
+    return failed(err?.message || err);
+  }
+  term = proc;
+  const mine = tmux ? null : { proc, dir, output: "" };
+  if (mine) kept.set(id, mine);
+  proc.onData((d) => {
+    if (mine) mine.output = (mine.output + d).slice(-KEEP_OUTPUT);
+    if (term === proc) show(d);
+  });
+  proc.onExit(() => {
+    if (mine && kept.get(id) === mine) kept.delete(id);
+    if (term !== proc) return; // off screen, or replaced on purpose (board switch, panel closed): not a lost session
     term = null;
     if (!e.sender.isDestroyed()) e.sender.send("chat:exit");
   });
@@ -520,7 +559,7 @@ ipcMain.handle("chatcli:send", async (e, { boardId, boardName, text, sessionId, 
       for (const b of j.message?.content ?? []) {
         if (b.type === "tool_use") {
           const arg = b.input?.file_path ?? b.input?.pattern ?? b.input?.path ?? "";
-          send({ kind: "tool", text: `${b.name} ${String(arg).split("/").slice(-2).join("/")}`.trim() });
+          send({ kind: "tool", text: `${b.name} ${String(arg).split(/[\\/]/).slice(-2).join("/")}`.trim() });
         }
       }
     } else if (j.type === "result") {
@@ -563,6 +602,7 @@ ipcMain.on("chat:resize", (_e, c, r) => {
 });
 ipcMain.handle("chat:close", () => (closePty(), true));
 ipcMain.handle("chat:kill", (_e, boardId) => {
+  endKept(safeId(boardId));
   closePty();
   if (isWin) return true;
   try {
@@ -570,7 +610,10 @@ ipcMain.handle("chat:kill", (_e, boardId) => {
   } catch {}
   return true;
 });
-app.on("before-quit", closePty); // detaches only; the tmux session keeps running
+app.on("before-quit", () => {
+  closePty(); // a tmux session keeps running
+  [...kept.keys()].forEach(endKept);
+});
 
 function createWindow() {
   const win = new BrowserWindow({

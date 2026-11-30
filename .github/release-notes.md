@@ -1,3 +1,9 @@
+## What's new in 0.3.0
+
+- **Windows with Smart App Control:** `Better-Notes-windows.zip` runs the whole desktop app, Claude Code panel included, where Windows blocks the installer. [Set up](https://github.com/IshanG7240/better-notes#windows-with-smart-app-control).
+- **Claude Code terminals stay running on Windows** when you switch boards or close the panel, as on Linux (until the app is closed).
+- **Tidier tool lines** in the Claude chat on Windows.
+
 ## What's new in 0.2.2
 
 - **Duplicate a board:** point at it in the list and click the copy icon (or Ctrl+K → Duplicate this board).
@@ -52,6 +58,7 @@
 | --- | --- |
 | **Windows** (installer) | `Better-Notes-Setup.exe` |
 | **Windows** (no install, run from anywhere) | `Better-Notes-portable.exe` |
+| **Windows** that blocks unsigned apps | `Better-Notes-windows.zip` ([set up](https://github.com/IshanG7240/better-notes#windows-with-smart-app-control)) |
 | **Linux** | `.AppImage` (any distro) or `.deb` (Ubuntu/Debian) |
 | **macOS** | `.dmg` (`arm64` = Apple Silicon, `x64` = Intel) |
 
