@@ -52,8 +52,8 @@ Unzip `Better-Notes-windows.zip` somewhere you'll keep it, then in that folder:
 powershell -ExecutionPolicy Bypass -File windows\install.ps1
 ```
 
-It adds **Better Notes** to the desktop and Start menu. `-Uninstall` removes them. To update, unzip the new version over
-the folder and run it again. (It also works in a clone of this repository.) If Windows blocks the terminal component,
+It adds **Better Notes** to the desktop and Start menu. `-Uninstall` removes them; `-Update` installs the newest
+release. (Setting up also works in a clone of this repository.) If Windows blocks the terminal component,
 everything else still works.
 
 ## Your data

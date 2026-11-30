@@ -7,14 +7,19 @@
   Code panel included; boards are kept in %APPDATA%\better-notes as usual.
 
   From the release zip (Better-Notes-windows.zip) the app is already built. From a clone of the repository it is built
-  here first. Run this again after updating the folder. Keep the folder where it is: the shortcuts point into it.
+  here first. Keep the folder where it is: the shortcuts point into it.
+
+  -Update gets the newest release from GitHub, checks it against the release's SHA-256, and installs it over
+  this folder. Your boards are kept elsewhere and aren't touched.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File windows\install.ps1
 .EXAMPLE
+  powershell -ExecutionPolicy Bypass -File windows\install.ps1 -Update
+.EXAMPLE
   powershell -ExecutionPolicy Bypass -File windows\install.ps1 -Uninstall
 #>
-param([switch]$Uninstall, [switch]$Rebuild)
+param([switch]$Uninstall, [switch]$Update, [switch]$Rebuild)
 $ErrorActionPreference = 'Stop'
 
 $AppDir    = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -38,6 +43,32 @@ if ($Uninstall) {
   Step 'removed the Start menu and desktop shortcuts'
   Write-Host "Done. Left in place: this folder, your boards (%APPDATA%\better-notes) and the window's own data ($State)."
   return
+}
+
+if ($Update) {
+  if (Test-Path (Join-Path $AppDir 'src')) { throw 'This is a clone of the repository: run  git pull  and then this script with -Rebuild.' }
+  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+  $have = (Get-Content (Join-Path $AppDir 'package.json') -Raw | ConvertFrom-Json).version
+  $ProgressPreference = 'SilentlyContinue'
+  $from = 'https://github.com/IshanG7240/better-notes/releases/latest/download'
+  $tmp = Join-Path ([IO.Path]::GetTempPath()) "better-notes-$([guid]::NewGuid())"
+  New-Item -ItemType Directory -Force $tmp | Out-Null
+  try {
+    # one line: the zip's SHA-256, then the version
+    Invoke-WebRequest "$from/Better-Notes-windows.zip.sha256" -OutFile "$tmp\sha256.txt" -UseBasicParsing
+    $hash, $new = (Get-Content "$tmp\sha256.txt" -Raw).Trim() -split '\s+'
+    if ([version]$new -le [version]$have) { Write-Host "Better Notes $have is the newest."; return }
+    Step "downloading $new"
+    Invoke-WebRequest "$from/Better-Notes-windows.zip" -OutFile "$tmp\app.zip" -UseBasicParsing
+    if ((Get-FileHash "$tmp\app.zip" -Algorithm SHA256).Hash -ne $hash) { throw 'The download does not match the release; nothing was changed.' }
+    Expand-Archive "$tmp\app.zip" "$tmp\app"
+    & node $HostJs --quit | Out-Null
+    Start-Sleep -Seconds 1
+    foreach ($d in 'dist', 'electron', 'windows') { Remove-Item (Join-Path $AppDir $d) -Recurse -Force -ErrorAction SilentlyContinue }
+    Copy-Item "$tmp\app\*" $AppDir -Recurse -Force
+  } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $AppDir 'windows\install.ps1')
+  exit $LASTEXITCODE
 }
 
 Write-Host "Setting up Better Notes in $AppDir"

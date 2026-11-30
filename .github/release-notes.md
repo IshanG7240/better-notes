@@ -1,3 +1,7 @@
+## What's new in 0.3.1
+
+- **Windows with Smart App Control:** one command updates the app: `windows\install.ps1 -Update`. (From 0.3.0, unzip this version over the folder once and run `install.ps1`.)
+
 ## What's new in 0.3.0
 
 - **Windows with Smart App Control:** `Better-Notes-windows.zip` runs the whole desktop app, Claude Code panel included, where Windows blocks the installer. [Set up](https://github.com/IshanG7240/better-notes#windows-with-smart-app-control).

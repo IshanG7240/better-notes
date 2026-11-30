@@ -45,6 +45,8 @@ jobs:
           Copy-Item build/icon.png pack/build/
           Copy-Item package.json, package-lock.json, LICENSE pack/
           Compress-Archive pack/* release/Better-Notes-windows.zip
+          $hash = (Get-FileHash release/Better-Notes-windows.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash $((Get-Content package.json -Raw | ConvertFrom-Json).version)" | Set-Content release/Better-Notes-windows.zip.sha256
       - uses: actions/upload-artifact@v5
         with:
           name: app-${{ matrix.os }}
@@ -55,6 +57,7 @@ jobs:
             release/*.deb
             release/*.dmg
             release/*.zip
+            release/*.zip.sha256
             release/latest*.yml
 
   release:
