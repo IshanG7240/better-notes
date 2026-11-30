@@ -6,7 +6,7 @@ Better Notes gives your ideas an open canvas. Drop them on cards, draw the conne
 and watch a messy thought turn into a plan you can see. Stuck? Ask Claude to find the gaps, challenge a decision or
 turn a wall of text into a board. Not alone? Send a link and think on the same board, live.
 
-**[Open in the browser](https://better-notes.pages.dev)** · **[Download the desktop app](https://github.com/IshanG7240/better-notes/releases/latest)**
+**[Open in the browser](https://better-notes.pages.dev)** · **[Install the desktop app](#get-it)**
 
 ## What you can do
 
@@ -22,39 +22,68 @@ The canvas needs nothing but the app. The assistant uses your own
 [Anthropic API key](https://console.anthropic.com/settings/keys), and every change it makes can wait for your OK.
 On the desktop you can also chat about a board with [Claude Code](https://claude.com/claude-code).
 
-## Download
+## Get it
 
-| System | File |
+| Where | How |
 | --- | --- |
-| Windows | `Better-Notes-Setup.exe`, or `Better-Notes-portable.exe` (no install) |
-| Windows with Smart App Control | `Better-Notes-windows.zip` ([set up](#windows-with-smart-app-control)) |
-| Linux | `.AppImage` (any distro: `chmod +x`, then run) or `.deb` (Ubuntu/Debian) |
-| macOS | `.dmg`: `arm64` for Apple Silicon, `x64` for Intel |
+| **Any browser, iPad, phone** | Open **[better-notes.pages.dev](https://better-notes.pages.dev)**. Nothing to install. |
+| **Windows** | [Steps](#windows) |
+| **Mac** | [Steps](#mac) |
+| **Linux** | [Steps](#linux) |
 
-The apps aren't code-signed, so the first launch shows a warning:
+The browser version has everything except the Claude Code panel. On an iPad or phone, add it to your Home Screen
+(Safari: Share → **Add to Home Screen**) to open it like an app.
 
-- **Windows:** **More info** → **Run anyway**
-- **macOS:** right-click the app → **Open** → **Open**
-- **Linux:** if the AppImage closes with a sandbox error, run it with `--no-sandbox`
+### Windows
 
-The Windows installer and the AppImage are set up to update themselves. For the others, download the new version.
+1. Download **Better-Notes-Setup.exe** from the [latest release](https://github.com/IshanG7240/better-notes/releases/latest) and run it.
+2. Windows warns that the app isn't signed: click **More info** → **Run anyway**.
 
-### Windows with Smart App Control
+It updates itself. Prefer no install? Use `Better-Notes-portable.exe` instead.
 
-Some Windows 11 PCs block unsigned apps outright ("An Application Control policy has blocked this file"), with no
-**Run anyway**. There, the same desktop app runs on parts Windows already trusts: [Node.js](https://nodejs.org) 22.15 or
-newer, with Microsoft Edge as its window. It has the same features, the Claude Code panel included, and keeps boards in
-the same folder.
+**Blocked, with no Run anyway?** ("An Application Control policy has blocked this file": that's Smart App Control.)
+Use this version instead; it's the same app, with the Claude Code panel:
 
-Unzip `Better-Notes-windows.zip` somewhere you'll keep it, then in that folder:
+1. Install Node.js: open **Terminal** and run `winget install OpenJS.NodeJS.LTS` (or get it from [nodejs.org](https://nodejs.org)).
+2. Download **Better-Notes-windows.zip** from the [latest release](https://github.com/IshanG7240/better-notes/releases/latest)
+   and unzip it somewhere you'll keep it, for example `C:\Users\you\Apps\better-notes`.
+3. Open **Terminal** in that folder (right-click inside it → **Open in Terminal**) and run:
 
-```powershell
-powershell -ExecutionPolicy Bypass -File windows\install.ps1
-```
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File windows\install.ps1
+   ```
 
-It adds **Better Notes** to the desktop and Start menu. `-Uninstall` removes them; `-Update` installs the newest
-release. (Setting up also works in a clone of this repository.) If Windows blocks the terminal component,
-everything else still works.
+**Better Notes** is now on your desktop and in the Start menu. It opens in an Edge window.
+
+| To | Run in that folder |
+| --- | --- |
+| Update | `powershell -ExecutionPolicy Bypass -File windows\install.ps1 -Update` |
+| Uninstall | `powershell -ExecutionPolicy Bypass -File windows\install.ps1 -Uninstall` (your boards stay) |
+
+### Mac
+
+1. Download the `.dmg` from the [latest release](https://github.com/IshanG7240/better-notes/releases/latest):
+   `arm64` for Apple Silicon (M1 and newer), `x64` for Intel.
+2. Open it and drag Better Notes to **Applications**.
+3. The first time: right-click the app → **Open** → **Open** (it isn't signed).
+
+To update, download the new version.
+
+### Linux
+
+- **Any distro:** download the `.AppImage`, make it executable (`chmod +x Better-Notes-*.AppImage`) and run it. It
+  updates itself. If it closes with a sandbox error, run it with `--no-sandbox`.
+- **Ubuntu, Debian:** download the `.deb` and install it (`sudo apt install ./Better-Notes-*.deb`).
+
+## First steps
+
+1. **Sign in** (bottom of the sidebar) to sync your boards between devices and work with others. Optional.
+2. **Add your Anthropic API key** for the assistant: **Settings → Assistant**. Get one at
+   [console.anthropic.com](https://console.anthropic.com/settings/keys). Optional.
+3. **Claude Code panel** (desktop): install [Claude Code](https://claude.com/claude-code), then click **Claude Code**
+   at the top right.
+
+Press **?** for the full guide.
 
 ## Your data
 
