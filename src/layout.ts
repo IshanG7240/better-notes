@@ -9,7 +9,7 @@ export const cardW = (n: { width?: number | null }) => n.width ?? CARD_W;
 /** A card's full-detail height, guessed from its text (wrapped at its width) before it has been seen at full detail. */
 export const guessHeight = (n: { width?: number | null; data: CardNodeT["data"] }) => {
   const perLine = Math.max(24, Math.floor((cardW(n) - 44) / 7.4));
-  const lines = n.data.bullets.split("\n").filter((l) => l.trim()).reduce((t, l) => t + Math.max(1, Math.ceil(l.trim().length / perLine)), 0);
+  const lines = (n.data.folded ? "" : n.data.bullets).split("\n").filter((l) => l.trim()).reduce((t, l) => t + Math.max(1, Math.ceil(l.trim().length / perLine)), 0);
   const titleLines = Math.max(1, Math.ceil((n.data.title.length || 1) / Math.max(20, perLine - 8)));
   return 44 + titleLines * 24 + (n.data.kind === "idea" || n.data.kind === "note" ? 0 : 24) + lines * 28;
 };
@@ -94,7 +94,7 @@ export const screenAspect = () => {
   return Math.min(2.4, Math.max(1, w / Math.max(1, h)));
 };
 
-export const COLLAPSED = { w: 260, h: 74 };
+export const COLLAPSED = { w: 420, h: 200 };
 export const FRAME_PAD = { x: 44, top: 70, bottom: 44 };
 /** room kept above a frame's contents: more when its title wraps */
 export const padTop = (id: string) => Math.max(FRAME_PAD.top, (headH.get(id) ?? 0) + 6);

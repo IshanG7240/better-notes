@@ -29,6 +29,7 @@ header button.on{background:var(--accent);color:var(--accent-ink);border-color:v
 .card li.num::before{content:attr(data-n) "."}
 code{background:var(--panel2);padding:0 4px;border-radius:4px;font-size:.92em}
 a{color:var(--accent)}
+#world .card.folded ul{display:none}
 .card.hit{outline:3px solid var(--accent);outline-offset:2px}.card.dim{opacity:.25}
 svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .elabel{position:absolute;transform:translate(-50%,-50%);font-size:11px;background:var(--panel);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 7px;white-space:nowrap}
@@ -67,7 +68,7 @@ const world=document.getElementById("world"),svg=document.getElementById("edges"
 const els=new Map();
 for(const n of D.nodes){const e=document.createElement("div");e.style.left=n.x+"px";e.style.top=n.y+"px";e.style.width=n.w+"px";
  if(n.type==="frame"){e.className="frame";e.style.height=n.h+"px";e.style.setProperty("--fc",n.color);e.innerHTML="<b>"+esc(n.title||"")+"</b>";world.insertBefore(e,svg)}
- else{e.className="card";e.style.setProperty("--c",KC[n.kind]||KC.note);e.innerHTML=cardHtml(n);world.appendChild(e)}
+ else{e.className=n.folded?"card folded":"card";e.style.setProperty("--c",KC[n.kind]||KC.note);e.innerHTML=cardHtml(n);world.appendChild(e)}
  els.set(n.id,e)}
 function drawEdges(){const NS="http://www.w3.org/2000/svg";let h='<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7b8494"/></marker></defs>';
  world.querySelectorAll(".elabel").forEach(x=>x.remove());

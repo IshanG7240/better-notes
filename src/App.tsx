@@ -14,6 +14,8 @@ import { onlineCopyOf, persistBoard, putAway, strayed, useStore } from "./store"
 import { live } from "./live/current";
 import { InviteBell, LiveBar } from "./collab/Presence";
 import { ShareDialog } from "./collab/Share";
+import { HistoryDialog } from "./collab/History";
+import { UpdateNotice } from "./UpdateNotice";
 import { Tile, ago, colorOf, useShut } from "./collab/boardlook";
 import { CloudRowButtons, CloudSections, Section, SignInRow } from "./collab/SideSections";
 import { GetApp } from "./web/GetApp";
@@ -326,8 +328,10 @@ export default function App() {
         {modal === "help" && <HelpModal />}
         <DocView />
         <ShareDialog />
+        <HistoryDialog />
         <JoinDialog />
         <UsernamePrompt />
+        <UpdateNotice />
       </div>
     </ReactFlowProvider>
   );

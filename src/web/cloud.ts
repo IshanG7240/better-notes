@@ -184,6 +184,19 @@ export function makeCloud(sb: SupabaseClient, user: Pick<User, "id" | "email" | 
       },
     },
     live: { url: cfg.sync, token },
+    history: {
+      async list(board) {
+        const { data, error } = await sb.from("board_history").select("saved_at,at:data->updatedAt").eq("board_id", board).order("saved_at", { ascending: false }).limit(100);
+        if (error) throw new Error(readable(error));
+        return (data as unknown as { saved_at: number; at: number | null }[]).map((r) => ({ key: r.saved_at, at: typeof r.at === "number" ? r.at : r.saved_at }));
+      },
+      async get(board, key) {
+        const { data, error } = await sb.from("board_history").select("data").eq("board_id", board).eq("saved_at", key).maybeSingle();
+        if (error) throw new Error(readable(error));
+        return (data?.data as Board | undefined) ?? null;
+      },
+      async keep(b) { await rpc("keep_version", { p_board: b.id, p_name: b.name ?? "", p_data: b }); },
+    },
   };
 
   const shareUrl = (id: string) => new URL(`share.html?s=${encodeURIComponent(id)}`, cfg.site !== "/" ? cfg.site : location.href).href;

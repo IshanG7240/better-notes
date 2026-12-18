@@ -143,6 +143,13 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
 /* cards */
 .card { width: 480px; background: var(--card); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border: 1px solid var(--line); border-left: 4px solid var(--c, var(--idea)); border-radius: 12px; padding: 9px 12px 11px; box-shadow: var(--shadow); position: relative; font-family: var(--notefont); }
+.card-fold { position: absolute; top: 6px; right: 7px; z-index: 6; width: 38px; height: 38px; padding: 0; display: flex; align-items: center; justify-content: center; border: none; border-radius: 10px; background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c); cursor: pointer; opacity: 0; transition: opacity .12s; }
+.card:hover .card-fold, .card.selected .card-fold, .card.folded .card-fold { opacity: 1; }
+.card-fold:hover { background: color-mix(in srgb, var(--c) 28%, transparent); }
+.card.foldable > .title { padding-right: 42px; }
+.card.folded { min-height: 52px; }
+.card-fold svg, .frame-chev svg { stroke-width: 2.2; }
+.card.folded .pin-badge { right: 52px; }
 .card.kind-idea { --c: var(--idea); } .card.kind-question { --c: var(--question); } .card.kind-risk { --c: var(--risk); } .card.kind-task { --c: var(--task); } .card.kind-note { --c: var(--note); }
 .card.selected { border-color: var(--c); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 45%, transparent), var(--shadow); }
 .card.ghost { opacity: .68; border-style: dashed; border-left-style: dashed; background: color-mix(in srgb, var(--c) 9%, var(--card)); animation: pop .35s ease-out; }
@@ -309,11 +316,14 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .react-flow__edge { transition: opacity .15s; }
 .seg.mini { margin-left: 0; } .seg.mini button { padding: 2px 8px; font-size: 12px; }
 /* collapsible frames */
-.frame-chev { flex: none; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 8px; background: color-mix(in srgb, var(--fc) 16%, transparent); color: var(--fc); padding: 0; font-size: 18px; line-height: 1; cursor: pointer; }
+.frame-chev { flex: none; width: 46px; height: 46px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 11px; background: color-mix(in srgb, var(--fc) 20%, transparent); color: var(--fc); padding: 0; font-size: 18px; line-height: 1; cursor: pointer; }
 .frame-chev:hover { background: color-mix(in srgb, var(--fc) 32%, transparent); }
 .frame-count { margin-left: auto; font-size: 12px; color: var(--muted); padding-right: 4px; }
 .frame.collapsed { height: auto; min-height: 100%; border-style: solid; background: color-mix(in srgb, var(--fc) 16%, var(--panel)); box-shadow: 0 1px 6px rgba(0,0,0,.12), 4px 4px 0 -1px color-mix(in srgb, var(--fc) 25%, transparent); }
-.frame.collapsed .frame-head { pointer-events: auto; min-height: 70px; padding-top: 4px; padding-bottom: 4px; }
+.frame.collapsed .frame-head { pointer-events: auto; min-height: 52px; padding-top: 6px; padding-bottom: 4px; }
+.frame-list { pointer-events: auto; cursor: grab; list-style: none; margin: 0 12px 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.frame-list li { padding: 5px 10px; border-radius: 8px; background: var(--card); border-left: 3px solid color-mix(in srgb, var(--fc) 70%, transparent); font-size: 13px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frame-list li.more { background: transparent; border-left-color: transparent; color: var(--muted); padding-top: 0; padding-bottom: 0; }
 /* a frame's connection points (middle of each side): shown on hover and when selected, like a card's */
 .react-flow__handle.frame-hdl { --c: var(--fc); }
 .react-flow__node-frame:hover .frame-hdl, .react-flow__node-frame.selected .frame-hdl { opacity: 1; }
@@ -763,3 +773,10 @@ button.danger { border-color: var(--risk); color: var(--risk); }
 /* ---- the website: get the desktop app ---- */
 .get-app { position: relative; padding: 6px 8px 10px; } .get-app > button { width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 13px; }
 .get-list { display: flex; flex-direction: column; margin-bottom: 4px; } .get-list a { padding: 7px 10px; border-radius: 8px; font-size: 13px; color: var(--muted); text-decoration: none; } .get-list a.on { color: var(--text); font-weight: 600; } .get-list a:hover { background: var(--hover); }
+
+/* a newer release of the desktop app: a small card in the corner, under dialogs */
+.update-note { position: fixed; right: 16px; bottom: 16px; z-index: 90; width: 320px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line)); border-radius: 14px; box-shadow: var(--shadow); font-size: 13px; }
+.update-note b { font-size: 14.5px; padding-right: 22px; }
+.update-note p { margin: 0; color: var(--muted); line-height: 1.45; }
+.un-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
+.update-note button.un-x { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; }

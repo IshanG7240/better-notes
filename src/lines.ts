@@ -1,6 +1,6 @@
-import { cardW, descendants, estHeight, frameSize } from "./layout";
+import { boxRect, cardW, descendants, estHeight, FRAME_PAD, frameSize } from "./layout";
 import { fullH } from "./heights";
-import { isCard, isFrame, type AppNode, type LineMode, type NoteEdge } from "./types";
+import { isCard, isFrame, type AppNode, type FrameNodeT, type LineMode, type NoteEdge } from "./types";
 
 /** Which nodes are hidden inside collapsed frames, and which visible collapsed frame owns them. */
 export function collapsedOwners(nodes: AppNode[]) {
@@ -13,6 +13,43 @@ export function collapsedOwners(nodes: AppNode[]) {
     for (const m of f.data.members ?? []) owner.set(m, f.id);
   }
   return { hidden, owner };
+}
+
+/** Everything that belongs to a frame and travels with it: what is visibly inside it, and what it (or a collapsed frame
+ *  inside it) holds hidden. Hidden things go by who holds them, never by where they happen to be. */
+export function contents(frame: FrameNodeT, nodes: AppNode[]): AppNode[] {
+  const { hidden } = collapsedOwners(nodes);
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const out = new Set<string>();
+  const held = (n?: AppNode) => {
+    if (!n || !isFrame(n) || !n.data.collapsed) return;
+    for (const m of n.data.members ?? []) if (m !== frame.id && !out.has(m)) { out.add(m); held(byId.get(m)); }
+  };
+  if (frame.data.collapsed) held(frame);
+  else for (const d of descendants(frame, nodes.filter((n) => !hidden.has(n.id)))) { out.add(d.id); held(d); }
+  return nodes.filter((n) => out.has(n.id));
+}
+
+/** Where a collapsed frame's contents go when it opens: where they were relative to it, wherever it has moved since. */
+export function reopened(frame: FrameNodeT, nodes: AppNode[]): Map<string, { x: number; y: number }> {
+  const ids = new Set(frame.data.members ?? []);
+  const inside = nodes.filter((n) => ids.has(n.id));
+  const { box } = frame.data, { x, y } = frame.position;
+  const out = new Map<string, { x: number; y: number }>();
+  if (box?.at) {
+    for (const n of inside) { const o = box.at[n.id]; if (o) out.set(n.id, { x: x + o[0], y: y + o[1] }); }
+    return out;
+  }
+  // collapsed before places were noted: if they were left behind, bring them back, keeping their arrangement
+  const { hidden } = collapsedOwners(inside);
+  const rs = inside.filter((n) => !hidden.has(n.id)).map(boxRect);
+  if (!box || !rs.length) return out;
+  const slack = 60;
+  const home = rs.every((r) => { const cx = r.x + r.w / 2, cy = r.y + r.h / 2; return cx >= x - slack && cx <= x + box.w + slack && cy >= y - slack && cy <= y + box.h + slack; });
+  if (home) return out;
+  const dx = x + FRAME_PAD.x - Math.min(...rs.map((r) => r.x)), dy = y + FRAME_PAD.top - Math.min(...rs.map((r) => r.y));
+  for (const n of inside) out.set(n.id, { x: n.position.x + dx, y: n.position.y + dy });
+  return out;
 }
 
 /** Edges as drawn: links into collapsed frames are re-pointed at the frame and merged ("3 links"). */

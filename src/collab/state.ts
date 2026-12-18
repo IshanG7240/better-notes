@@ -11,6 +11,8 @@ export const useCollab = create<{
   invites: Invite[];
   /** an invite link someone opened */
   join: string | null;
+  /** the board whose earlier versions are being looked at */
+  history: string | null;
   /** the sidebar's field for an invite link */
   pasting: boolean;
   inbox: boolean;
@@ -18,7 +20,7 @@ export const useCollab = create<{
   askName: null | { then?: () => void; first?: boolean };
   /** bumped when people, groups or names changed: lists read again */
   tick: number;
-}>(() => ({ share: null, join: null, pasting: false, invites: [], inbox: false, askName: null, tick: 0 }));
+}>(() => ({ share: null, history: null, join: null, pasting: false, invites: [], inbox: false, askName: null, tick: 0 }));
 
 export const signedIn = () => !!api.cloud?.me();
 export const bump = () => useCollab.setState((s) => ({ tick: s.tick + 1 }));

@@ -103,6 +103,28 @@ describe.skipIf(!url)("permissions", () => {
     await expect(rpc(view, "invite", { p_username: out.name, p_role: "viewer", p_board: board })).rejects.toThrow();
   });
 
+  test("versions: editors keep and read them, viewers and strangers don't", async () => {
+    const list = async (p: P) => (await p.sb.from("board_history").select("saved_at,at:data->updatedAt").eq("board_id", board).order("saved_at", { ascending: false })).data!;
+    const before = (await list(ed)).length;
+    const keep = (p: P, data: unknown) => rpc(p, "keep_version", { p_board: board, p_name: "Kept", p_data: data });
+    await keep(ed, { id: "other", updatedAt: 123, nodes: [2] });
+    const after = await list(ed);
+    expect(after.length).toBe(before + 1);
+    expect(after[0]).toMatchObject({ at: 123 });
+    const got = await ed.sb.from("board_history").select("data").eq("board_id", board).eq("saved_at", (after[0] as { saved_at: number }).saved_at).single();
+    expect(got.data!.data).toMatchObject({ id: board, name: "Kept", nodes: [2] });
+    await keep(owner, { nodes: [3] }); // too soon after the last one: skipped
+    expect((await list(owner)).length).toBe(before + 1);
+    expect((await list(view)).length).toBe(0);
+    expect((await list(out)).length).toBe(0);
+    await expect(keep(view, {})).rejects.toThrow(/not allowed/);
+    await expect(keep(out, {})).rejects.toThrow(/not allowed/);
+    await expect(keep(ed, [1])).rejects.toThrow();
+    expect((await outsider.rpc("keep_version", { p_board: board, p_name: "x", p_data: {} })).error).toBeTruthy();
+    expect((await ed.sb.from("board_history").insert({ board_id: board, saved_at: 1, data: {} })).error).toBeTruthy();
+    expect((await owner.sb.from("board_history").delete().eq("board_id", board)).error).toBeTruthy();
+  });
+
   test("removing someone ends their access and their public link", async () => {
     const s = await ed.sb.from("shares").insert({ board_id: board, html: "<p>hi</p>" }).select("id").single();
     expect((await outsider.rpc("get_share", { share_id: s.data!.id })).data).toBe("<p>hi</p>");

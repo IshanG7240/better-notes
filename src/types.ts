@@ -18,6 +18,8 @@ export type CardData = {
   fs?: number;
   /** pinned cards keep their place when you use a layout tool */
   pinned?: boolean;
+  /** notes hidden: the card shows its title only */
+  folded?: boolean;
 };
 export type CardNodeT = Node<CardData, "card">;
 
@@ -26,12 +28,13 @@ export type FrameData = {
   color: number;
   focus?: boolean;
   fs?: number;
-  /** collapsed into a single block; `members` are the (hidden) nodes inside, `box` the size to restore */
+  /** collapsed into a single block; `members` are the (hidden) nodes inside, `box` what to restore */
   collapsed?: boolean;
   /** made by the assistant in Suggest mode, awaiting accept/reject */
   ghost?: boolean;
   members?: string[];
-  box?: { w: number; h: number };
+  /** `at`: where each member was, from the frame's corner (inside `box`, which older versions replace as a whole) */
+  box?: { w: number; h: number; at?: Record<string, [number, number]> };
   /** resized by hand: fitting only grows it (never shrinks it below the size you gave it) */
   sized?: boolean;
 };
@@ -130,6 +133,10 @@ export interface WaitingInvite { id: string; role: Role; username: string; name:
 export interface JoinLink { url: string; role: "editor" | "viewer" }
 export interface LinkInfo { kind: "board" | "group"; id: string; name: string; role: Role; from: string; fromName: string; boards: number; mine: Role | null }
 export interface Me { uid: string; email: string; username: string; name: string; color: number }
+/** an earlier version of a synced board: `key` names it, `at` is when the board looked like that */
+export interface BoardVersion { key: number; at: number }
+/** a newer release of the desktop app; `ready`: downloaded, a restart installs it */
+export interface AppUpdate { version: string; ready: boolean }
 export interface Cloud {
   /** null: not signed in (desktop only; the web version always is) */
   me(): Me | null;
@@ -175,6 +182,13 @@ export interface Cloud {
   /** the account's settings (never the API key); save changes only what it is given */
   settings: { load(): Promise<{ prefs: Record<string, unknown>; settings: Record<string, unknown> }>; save(prefs: Record<string, unknown>, settings: Record<string, unknown>): Promise<void> };
   live: { url: string; token(fresh?: boolean): Promise<string | null> };
+  /** earlier versions (owners and editors) */
+  history: {
+    list(board: string): Promise<BoardVersion[]>;
+    get(board: string, key: number): Promise<Board | null>;
+    /** keep the board as it is now, as one more version */
+    keep(b: Board): Promise<void>;
+  };
 }
 
 declare global {
@@ -206,6 +220,8 @@ declare global {
       prefs: { all(): Record<string, unknown>; set(k: string, v: unknown): void };
       chats: { load(id: string): { ask?: AskEntry[]; claude?: unknown } | null; save(id: string, part: "ask" | "claude", v: unknown): void };
       lifecycle: { onFlush(cb: () => void): void; flushed(): void };
+      /** desktop app only: newer releases */
+      update?: { get(): Promise<AppUpdate | null>; install(): Promise<void>; onFound(cb: (u: AppUpdate) => void): () => void };
       boards: {
         list(): Promise<BoardMeta[]>;
         load(id: string): Promise<Board | null>;

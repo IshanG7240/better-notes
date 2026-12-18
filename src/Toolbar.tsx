@@ -4,6 +4,7 @@ import { useStore, rewriteTargets } from "./store";
 import { useDismiss } from "./useDismiss";
 import { isCard } from "./types";
 import { openShare } from "./collab/Share";
+import { openHistory, useHasHistory } from "./collab/History";
 import { Icon } from "./icons";
 
 type Hint = { what: string; keys: string };
@@ -57,6 +58,7 @@ function Seg<T extends string>({ value, opts, onChange }: { value: T; opts: [T, 
 }
 
 export default function Toolbar() {
+  const hasHistory = useHasHistory();
   const st = useStore.getState();
   const view = useStore((s) => s.view);
   const busy = useStore((s) => s.busy);
@@ -150,6 +152,7 @@ export default function Toolbar() {
       )}
       <div className="tb-right">
         <Btn icon="help" tip="Guide · ?" onClick={() => st.setModal("help")} />
+        {hasHistory && <Btn icon="history" tip="History: earlier versions of this board" onClick={openHistory} />}
         <Btn icon={api.cloud ? "people" : "doc"} label="Share" tip={api.cloud ? "Share this board" : api.account ? "Copy a view-only link" : "Save as a web page"} onClick={() => openShare()} />
       {ghosts > 0 && (
         <div className="ghostbar">

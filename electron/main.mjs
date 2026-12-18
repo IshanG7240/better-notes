@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, net, safeStorage, shell } from "electron";
 import path from "node:path";
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
@@ -754,15 +754,51 @@ function createWindow() {
   else win.loadFile(path.join(here, "..", "dist", "index.html"));
 }
 
-/** Newer versions download in the background and are there at the next start (where the system allows it unsigned: Windows installer, AppImage). */
+// ---------- newer releases ----------
+const RELEASES = "https://github.com/IshanG7240/better-notes/releases/latest";
+const NEWEST = "https://api.github.com/repos/IshanG7240/better-notes/releases/latest";
+/** what the window is told: { version, ready } (ready: downloaded, a restart installs it) */
+let update = null;
+let updater = null;
+function found(version, ready) {
+  update = { version, ready };
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send("update:found", update);
+}
+const newer = (a, b) => {
+  const [x, y] = [a, b].map((v) => v.replace(/^v/, "").split("-")[0].split(".").map(Number));
+  const i = [0, 1, 2].find((k) => x[k] !== y[k]);
+  return i !== undefined && x[i] > y[i];
+};
+ipcMain.handle("update:get", () => update);
+ipcMain.handle("update:install", () => {
+  if (update?.ready && updater) updater.quitAndInstall(true, true); // no installer questions, and open again afterwards
+  else shell.openExternal(RELEASES);
+});
+
+/** Where the system allows it unsigned (Windows installer, AppImage) a newer version downloads in the background and
+ *  installs on restart or quit. Everywhere else (portable, .deb, macOS) the app only says that there is one. */
 async function keepUpdated() {
-  if (!app.isPackaged || process.env.BN_DATA || !((process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_FILE) || process.env.APPIMAGE)) return;
+  if (!app.isPackaged || process.env.BN_DATA) return;
+  const installsItself = (process.platform === "win32" && !process.env.PORTABLE_EXECUTABLE_FILE) || process.env.APPIMAGE;
   try {
-    const { default: eu } = await import("electron-updater");
-    eu.autoUpdater.on("error", (e) => console.warn("update:", e.message));
-    const look = () => eu.autoUpdater.checkForUpdates().catch(() => {});
-    setTimeout(look, 20_000);
-    setInterval(look, 6 * 3600_000);
+    let look;
+    if (installsItself) {
+      const { default: eu } = await import("electron-updater");
+      updater = eu.autoUpdater;
+      updater.on("error", (e) => console.warn("update:", e.message));
+      updater.on("update-downloaded", (info) => found(info.version, true));
+      look = () => updater.checkForUpdates();
+    } else {
+      look = async () => {
+        const r = await net.fetch(NEWEST, { headers: { "User-Agent": "better-notes", Accept: "application/vnd.github+json" } });
+        if (!r.ok) return;
+        const tag = String((await r.json()).tag_name ?? "");
+        if (/^v?\d+\.\d+\.\d+$/.test(tag) && newer(tag, app.getVersion())) found(tag.replace(/^v/, ""), false);
+      };
+    }
+    const go = () => look().catch((e) => console.warn("update:", e.message));
+    setTimeout(go, 20_000);
+    setInterval(go, 6 * 3600_000);
   } catch (e) { console.warn("update:", e.message); }
 }
 app.whenReady().then(createWindow).then(keepUpdated);

@@ -4,6 +4,7 @@ import { CARD_W, frameSize, parentMap } from "./layout";
 import { FRAME_COLORS } from "./FrameNode";
 import { persistBoard, useStore } from "./store";
 import { isCard, isFrame } from "./types";
+import { boardText } from "./web/share-worker.js";
 
 const VARS = ["--bg", "--bg-img", "--panel", "--panel2", "--card", "--line", "--text", "--muted", "--accent", "--accent-ink", "--shadow", "--ui-font", "--notefont", "--idea", "--question", "--risk", "--task", "--note"];
 
@@ -21,7 +22,7 @@ export function buildShareHtml(): { name: string; html: string } {
         const { w, h } = frameSize(n);
         return { id: n.id, type: "frame", x: Math.round(n.position.x), y: Math.round(n.position.y), w: Math.round(w), h: Math.round(h), title: n.data.title, color: FRAME_COLORS[n.data.color % FRAME_COLORS.length] };
       }
-      return { id: n.id, type: "card", x: Math.round(n.position.x), y: Math.round(n.position.y), w: Math.round(n.width ?? CARD_W), title: n.data.title, bullets: n.data.bullets, kind: n.data.kind, parent: pm.get(n.id) ?? "" };
+      return { id: n.id, type: "card", x: Math.round(n.position.x), y: Math.round(n.position.y), w: Math.round(n.width ?? CARD_W), title: n.data.title, bullets: n.data.bullets, kind: n.data.kind, parent: pm.get(n.id) ?? "", folded: n.data.folded || undefined };
     });
   const ids = new Set(nodes.map((n) => n.id));
   const edges = board.edges.filter((e) => ids.has(e.source) && ids.has(e.target) && !e.data?.ghost).map((e) => ({ s: e.source, t: e.target, label: typeof e.label === "string" ? e.label : "" }));
@@ -29,6 +30,13 @@ export function buildShareHtml(): { name: string; html: string } {
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
   const html = viewer.replace("__TITLE__", esc(board.name || "Board")).replace("__VARS__", vars + (dark ? ";color-scheme:dark" : ";color-scheme:light")).replace("/*DATA*/null", () => data);
   return { name: board.name || "board", html };
+}
+
+/** The whole board as text on the clipboard (frames nested, every connection), to paste into ChatGPT, Claude and the like. */
+export async function copyForAI() {
+  const text = boardText(buildShareHtml().html);
+  const ok = !!text && (await navigator.clipboard?.writeText(text).then(() => true, () => false));
+  useStore.setState(ok ? { note: "Board copied as text. Paste it into ChatGPT, Claude or another AI." } : { error: "Couldn't copy the board." });
 }
 
 export async function shareBoard() {

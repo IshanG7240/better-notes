@@ -1,6 +1,21 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
+
+/** Cloudflare Pages: makes the text of a shared snapshot readable without scripts (src/web/share-worker.js). */
+function shareWorker(supabaseUrl: string | undefined, key: string | undefined): Plugin {
+  return {
+    name: "share-worker", apply: "build",
+    generateBundle() {
+      if (!supabaseUrl || !key) return;
+      const source = readFileSync(fileURLToPath(new URL("src/web/share-worker.js", import.meta.url)), "utf8")
+        .replace('"__SB_URL__"', () => JSON.stringify(supabaseUrl.replace(/\/$/, ""))).replace('"__SB_KEY__"', () => JSON.stringify(key));
+      this.emitFile({ type: "asset", fileName: "_worker.js", source });
+      this.emitFile({ type: "asset", fileName: "_routes.json", source: JSON.stringify({ version: 1, include: ["/share", "/share.html"], exclude: [] }) });
+    },
+  };
+}
 
 /**
  * Security headers for the web version (Cloudflare Pages reads dist/_headers; the desktop app ignores the file).
@@ -30,7 +45,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd());
   return {
     base: "./",
-    plugins: [react(), webHeaders(env.VITE_SUPABASE_URL, env.VITE_SYNC_URL)],
+    plugins: [react(), webHeaders(env.VITE_SUPABASE_URL, env.VITE_SYNC_URL), shareWorker(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY)],
     server: { port: 5173, strictPort: true },
     build: {
       rollupOptions: {

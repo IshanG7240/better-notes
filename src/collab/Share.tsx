@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { Icon } from "../icons";
 import { peerColor, peerName } from "../live/state";
-import { shareBoard } from "../share";
+import { copyForAI, shareBoard } from "../share";
 import { useStore } from "../store";
 import type { JoinLink, PersonOn, Role, Target, WaitingInvite } from "../types";
 import { refreshAll, signedIn, tell, useCollab } from "./state";
@@ -34,6 +34,23 @@ export function ShareDialog() {
   );
 }
 
+function ShareRow({ icon, title, sub, on, children }: { icon: string; title: string; sub: string; on?: boolean; children: React.ReactNode }) {
+  return (
+    <div className="sh-row">
+      <span className={`jl-ic${on ? " on" : ""}`}><Icon name={icon} size={16} /></span>
+      <span className="ppl-n"><b>{title}</b><i>{sub}</i></span>
+      {children}
+    </div>
+  );
+}
+function AIRow({ close }: { close: () => void }) {
+  return (
+    <ShareRow icon="sparkle" title="Copy for AI" sub="Text to paste into ChatGPT or Claude">
+      <button onClick={() => { close(); void copyForAI(); }}>Copy</button>
+    </ShareRow>
+  );
+}
+
 function LocalShare({ id, close }: { id: string; close: () => void }) {
   const name = useStore((s) => (s.board.id === id ? s.board.name : s.boards.find((b) => b.id === id)?.name)) || "Untitled";
   const [busy, setBusy] = useState(false);
@@ -51,9 +68,13 @@ function LocalShare({ id, close }: { id: string; close: () => void }) {
       ) : (
         <button className="primary" onClick={() => { close(); api.cloud!.signIn(); }}>Sign in to share</button>
       )}
-      <div className="cb-or">or</div>
-      <button onClick={() => { close(); void shareBoard(); }}>Save a snapshot as a web page</button>
-      <button className="quiet" onClick={close}>Close</button>
+      <div className="sh-sec">
+        <ShareRow icon="doc" title="Snapshot" sub="A view-only web page">
+          <button onClick={() => { close(); void shareBoard(); }}>Save</button>
+        </ShareRow>
+        <AIRow close={close} />
+      </div>
+      <div className="cb-foot"><span className="spacer" /><button onClick={close}>Close</button></div>
     </>
   );
 }
@@ -67,6 +88,7 @@ function People({ t, close }: { t: Target; close: () => void }) {
   const group = isBoard ? undefined : cloud.groups().find((g) => g.id === t.group);
   const role: Role = (isBoard ? meta?.cloud?.role : group?.role) ?? "viewer";
   const owner = role === "owner";
+  const here = useStore((s) => isBoard && s.board.id === t.board);
   const boardGroup = isBoard && meta?.cloud?.groupId ? cloud.groups().find((g) => g.id === meta.cloud!.groupId) : undefined;
   const name = (isBoard ? meta?.name : group?.name) || "Untitled";
   const me = cloud.me()!;
@@ -112,7 +134,7 @@ function People({ t, close }: { t: Target; close: () => void }) {
     if (!me.username) useCollab.setState({ askName: { then: go } }); else go();
   };
 
-  const copy = async (url: string) => ((await navigator.clipboard?.writeText(url).then(() => true, () => false)) ? "Link copied." : "");
+  const copy = async (url: string) => ((await navigator.clipboard?.writeText(url).then(() => true, () => false)) ? "Link copied." : url);
   const makeLink = () => {
     const go = () => void run(async () => { const j = await cloud.setLink(t, joinAs); setJoin(j); return j ? copy(j.url) : ""; });
     if (!me.username) useCollab.setState({ askName: { then: go } }); else go();
@@ -133,31 +155,6 @@ function People({ t, close }: { t: Target; close: () => void }) {
           <select value={as} onChange={(e) => setAs(e.target.value as "editor")}><option value="editor">Can edit</option><option value="viewer">Can view</option></select>
           <button className="primary" disabled={busy || who.trim().length < 3}>Invite</button>
         </form>
-      )}
-      {owner && join !== undefined && (
-        <div className="join-link">
-          <div className="jl-top">
-            <span className={`jl-ic${join ? " on" : ""}`}><Icon name="link" size={16} /></span>
-            <span className="ppl-n"><b>{join ? "Invite link is on" : "Invite link"}</b><i>Anyone with it can join</i></span>
-            <select value={joinAs} disabled={busy} onChange={(e) => { const v = e.target.value as "editor"; setJoinAs(v); if (join) void run(async () => { setJoin(await cloud.setLink(t, v)); }); }}><option value="editor">Can edit</option><option value="viewer">Can view</option></select>
-            {!join && <button className="primary" disabled={busy} onClick={makeLink}>Create link</button>}
-          </div>
-          {join && (
-            <div className="jl-row">
-              <input readOnly value={join.url} onFocus={(e) => e.target.select()} />
-              <button className="primary" disabled={busy} onClick={() => run(() => copy(join.url))}>Copy</button>
-              <button className="quiet" disabled={busy} title="The link stops working; people who joined stay" onClick={() => run(async () => { await cloud.setLink(t, null); setJoin(null); return "The link no longer works. People who already joined stay."; })}>Turn off</button>
-            </div>
-          )}
-        </div>
-      )}
-      {msg && <p className={`cb-msg${msg.bad ? " bad" : ""}`}>{msg.t}</p>}
-      {sure && (
-        <div className="cb-sure">
-          <span>{sure.what}</span>
-          <button className="danger" disabled={busy} onClick={() => run(async () => { await sure.go(); })}>{sure.label}</button>
-          <button className="quiet" onClick={() => setSure(null)}>Cancel</button>
-        </div>
       )}
       <div className="ppl">
         {people === null && !msg && <p className="cb-sub">Loading…</p>}
@@ -190,17 +187,37 @@ function People({ t, close }: { t: Target; close: () => void }) {
           </div>
         ))}
       </div>
-      {isBoard && role !== "viewer" && api.account && (
-        <div className="cb-link">
-          <span className="nm">Snapshot</span>
-          <p className="cb-sub">A view-only copy anyone with the link can open.</p>
-          <div className="acct-btns">
-            {/* (the page is drawn from the board on screen) */}
-            {useStore.getState().board.id === t.board && <button disabled={busy} onClick={() => run(async () => { await shareBoard(); const s = await api.account!.shares(); setLink(s.find((x) => x.boardId === t.board)?.url ?? null); })}>{link ? "Update and copy its link" : "Make a snapshot"}</button>}
-            {link && <button className="quiet" disabled={busy} onClick={() => run(async () => { await api.account!.unshare(t.board); setLink(null); return "Snapshot removed: its link no longer opens."; })}>Remove</button>}
-          </div>
+      {sure && (
+        <div className="cb-sure">
+          <span>{sure.what}</span>
+          <button className="danger" disabled={busy} onClick={() => run(async () => { await sure.go(); })}>{sure.label}</button>
+          <button className="quiet" onClick={() => setSure(null)}>Cancel</button>
         </div>
       )}
+      {((owner && join !== undefined) || (isBoard && (api.account || here))) && (
+        <div className="sh-sec">
+          {owner && join !== undefined && (
+            <ShareRow icon="link" title="Invite link" sub={join ? "On: anyone with it can join" : "Anyone with it can join"} on={!!join}>
+              <select aria-label="What people joining by link can do" value={joinAs} disabled={busy} onChange={(e) => { const v = e.target.value as "editor"; setJoinAs(v); if (join) void run(async () => { setJoin(await cloud.setLink(t, v)); }); }}><option value="editor">Can edit</option><option value="viewer">Can view</option></select>
+              {join ? (
+                <>
+                  <button className="primary" disabled={busy} title={join.url} onClick={() => run(() => copy(join.url))}>Copy</button>
+                  <button className="quiet sh-x" disabled={busy} title="Turn off: the link stops working; people who joined stay" aria-label="Turn off the invite link" onClick={() => run(async () => { await cloud.setLink(t, null); setJoin(null); return "The link no longer works. People who already joined stay."; })}><Icon name="trash" size={15} /></button>
+                </>
+              ) : <button className="primary" disabled={busy} onClick={makeLink}>Create</button>}
+            </ShareRow>
+          )}
+          {isBoard && role !== "viewer" && api.account && (here || link) && (
+            <ShareRow icon="eye" title="Snapshot" sub="View only, no sign-in" on={!!link}>
+              {/* (the page is drawn from the board on screen) */}
+              {here && <button disabled={busy} title={link ? "Update it to the board as it is now and copy its link" : "Make it and copy its link"} onClick={() => run(async () => { await shareBoard(); const s = await api.account!.shares(); setLink(s.find((x) => x.boardId === t.board)?.url ?? null); })}>{link ? "Update & copy" : "Create"}</button>}
+              {link && <button className="quiet sh-x" disabled={busy} title="Remove: its link stops opening" aria-label="Remove the snapshot" onClick={() => run(async () => { await api.account!.unshare(t.board); setLink(null); return "Snapshot removed: its link no longer opens."; })}><Icon name="trash" size={15} /></button>}
+            </ShareRow>
+          )}
+          {here && <AIRow close={close} />}
+        </div>
+      )}
+      {msg && <p className={`cb-msg${msg.bad ? " bad" : ""}`}>{msg.t}</p>}
       <div className="cb-foot">
         {!owner && (isBoard ? people?.some((p) => p.userId === me.uid && p.via === "board") : true) && (
           <button className="danger" disabled={busy} onClick={() => setSure({ what: isBoard ? `Leave “${name}”? You'll need a new invite to come back.` : `Leave “${name}”? Boards you own leave the space with you.`, label: "Leave", go: async () => { await cloud.removePerson(me.uid, t); close(); const cur = useStore.getState().board.id; await refreshAll(); if (!cloud.has(cur) && isBoard && cur === t.board) await useStore.getState().leaveBoard(cur); } })}>Leave</button>

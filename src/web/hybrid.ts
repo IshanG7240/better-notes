@@ -29,7 +29,7 @@ export async function desktopApi(base: Api, cfg: CloudConfig): Promise<Api> {
       me: () => null, signIn, signOut: async () => {}, has: () => false, meta: () => undefined, groups: () => [], offline: () => false, refresh: async () => {},
       create: none, remove: none, move: none, newGroup: none, renameGroup: none, deleteGroup: none, people: none, waiting: none, invite: none,
       invites: async () => [], answer: none, cancelInvite: none, link: async () => undefined, setLink: none, peekLink: none, joinLink: none, setRole: none, removePerson: none, handOver: none, usernameFree: none, setUsername: none,
-      sharedBoards: async () => [], settings: { load: none, save: none }, live: { url: cfg.sync, token: async () => null },
+      sharedBoards: async () => [], settings: { load: none, save: none }, live: { url: cfg.sync, token: async () => null }, history: { list: none, get: none, keep: none },
     };
     return { ...base, cloud };
   }

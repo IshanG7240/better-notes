@@ -37,7 +37,7 @@ import {
 } from "./types";
 import { sampleBoard } from "./sample";
 import { guideBoard, GUIDE_NAME } from "./guide";
-import { aggregateEdges, collapsedOwners } from "./lines";
+import { aggregateEdges, collapsedOwners, contents, reopened } from "./lines";
 import { spawnPoint } from "./spawn";
 import { CARD_W, setCardDefault, cardW, FRAME_PAD, boxRect, descendants, estHeight, guessHeight, frameSize, padTop, growAncestors, layoutNew, membersOf, organize, COLLAPSED, parentMap, readingOrder, screenAspect } from "./layout";
 import { fullH } from "./heights";
@@ -211,7 +211,8 @@ interface State {
   addGuideBoard(): Promise<void>;
   openBoard(id: string): Promise<void>;
   deleteBoard(id: string): Promise<void>;
-  duplicateBoard(id: string): Promise<void>;
+  /** `from`: copy that instead of the board as it is (an earlier version) */
+  duplicateBoard(id: string, from?: Board): Promise<void>;
   setBoardGroup(id: string, name: string): Promise<void>;
   rename(name: string): void;
 
@@ -224,6 +225,8 @@ interface State {
   /** set the type of a card; of every selected card when `id` is part of the selection (or when id is omitted) */
   setKind(id: string | null, kind: Kind): void;
   togglePin(id?: string): void;
+  /** hide or show a card's notes; of every selected card with notes when `id` is part of the selection */
+  toggleFold(id: string): void;
   setCardWidth(w: number): void;
   autoFitWidth(): void;
   setEditingEdge(id: string | null): void;
@@ -503,24 +506,29 @@ export const useStore = create<State>()((set, get) => ({
       const wrap = (fn: (n: AppNode) => AppNode) => ({ board: { ...s.board, nodes: s.board.nodes.map(fn) } });
       if (f.data.collapsed) {
         const box = f.data.box ?? { w: 420, h: 300 };
-        return wrap((n) =>
-          n.id === id ? ({ ...n, width: box.w, height: box.h, data: { ...n.data, collapsed: false, members: undefined, box: undefined } } as AppNode) : n,
-        );
+        const places = reopened(f, s.board.nodes);
+        return wrap((n) => {
+          if (n.id === id) return { ...n, width: box.w, height: box.h, data: { ...n.data, collapsed: false, members: undefined, box: undefined } } as AppNode;
+          const p = places.get(n.id);
+          return p ? ({ ...n, position: p } as AppNode) : n;
+        });
       }
-      const members = descendants(f, s.board.nodes).map((n) => n.id);
+      const inside = contents(f, s.board.nodes);
+      const members = inside.map((n) => n.id);
       const ms = new Set(members);
       const { w, h } = frameSize(f);
+      const at = Object.fromEntries(inside.map((n) => [n.id, [Math.round(n.position.x - f.position.x), Math.round(n.position.y - f.position.y)] as [number, number]]));
       return wrap((n) => {
         if (n.id === id)
-          return { ...n, width: COLLAPSED.w, height: COLLAPSED.h, data: { ...n.data, collapsed: true, members, box: { w, h } } } as AppNode;
+          return { ...n, width: COLLAPSED.w, height: COLLAPSED.h, data: { ...n.data, collapsed: true, members, box: { w, h, at } } } as AppNode;
         return ms.has(n.id) && n.selected ? { ...n, selected: false } : n;
       });
     });
-    if (!closed || !before.has(id)) return;
-    // an inner frame opened: the frames around it grow and its neighbours move aside; what is inside it stays its own
+    if (!closed) return;
+    // a frame opened: it takes its room back (frames around it grow, neighbours move aside); what is inside stays its own
     const now = get().board.nodes;
     const own = parentMap(now.filter((n) => n.id === id || closed.data.members?.includes(n.id)));
-    get().makeRoom([id], new Map([...visible.map((n) => [n.id, before.get(n.id) ?? ""] as const), ...own, [id, before.get(id)!]]));
+    get().makeRoom([id], new Map([...visible.map((n) => [n.id, before.get(n.id) ?? ""] as const), ...own, [id, before.get(id) ?? ""]]));
   },
   lineOpacity: (() => { const v = pref("lineOpacity", 0.8); document.documentElement.style.setProperty("--line-op", String(v)); return v; })(),
   dimOpacity: (() => { const v = pref("dimOpacity", 0.09); document.documentElement.style.setProperty("--dim-op", String(v)); return v; })(),
@@ -758,7 +766,7 @@ export const useStore = create<State>()((set, get) => ({
     const b: Board = { id: newId(), name: "Untitled", nodes: [], edges: [], updatedAt: Date.now() };
     await addAndShow(b);
   },
-  async duplicateBoard(id) {
+  async duplicateBoard(id, from) {
     if (duplicating) return;
     duplicating = true;
     try {
@@ -766,7 +774,7 @@ export const useStore = create<State>()((set, get) => ({
       await get().saveNow();
       const meta = get().boards.find((b) => b.id === id);
       const online = !!api.cloud?.has(id);
-      const src = online ? ((await (await import("./live/session")).readBoard(id)) ?? (await api.boards.load(id))) : await api.boards.load(id);
+      const src = from ?? (online ? ((await (await import("./live/session")).readBoard(id)) ?? (await api.boards.load(id))) : await api.boards.load(id));
       if (!src) throw new Error("it couldn't be read");
       const base = src.name || "Untitled", names = new Set(get().boards.map((b) => b.name));
       let name = `${base} copy`;
@@ -826,6 +834,18 @@ export const useStore = create<State>()((set, get) => ({
       if (!ids.size) return {};
       return { board: { ...s.board, nodes: s.board.nodes.map((n) => (ids.has(n.id) && isCard(n) ? ({ ...n, data: { ...n.data, kind } } as AppNode) : n)) } };
     });
+  },
+  toggleFold(id) {
+    const { nodes } = get().board;
+    const self = nodes.find((n) => n.id === id);
+    if (!self || !isCard(self)) return;
+    const folded = !self.data.folded;
+    const ids = (self.selected ? nodes.filter((n) => n.selected) : [self]).filter((n) => isCard(n) && n.data.bullets.trim() && !!n.data.folded !== folded).map((n) => n.id);
+    const before = parentMap(nodes.filter((n) => !collapsedOwners(nodes).hidden.has(n.id))); // an opened card stays in its frame
+    ids.forEach((x) => fullH.delete(x));
+    set((s) => ({ board: { ...s.board, nodes: s.board.nodes.map((n) => (ids.includes(n.id) ? ({ ...n, data: { ...n.data, folded: folded || undefined } } as AppNode) : n)) } }));
+    // once an opened card has its real size: its frame grows to hold it, neighbours step aside
+    if (!folded) later(() => get().makeRoom(ids, before), 400);
   },
   bumpFont(id, delta) {
     set((s) => {
@@ -997,7 +1017,7 @@ export const useStore = create<State>()((set, get) => ({
       const n = byId.get(id);
       if (!n) continue;
       moving.add(id);
-      if (isFrame(n) && !fresh) for (const d of n.data.collapsed ? nodes.filter((x) => n.data.members?.includes(x.id)) : descendants(n, nodes)) moving.add(d.id);
+      if (isFrame(n) && !fresh) for (const d of contents(n, nodes)) moving.add(d.id);
     }
     const group = [...moving].map((id) => byId.get(id)!).filter((n) => !hidden.has(n.id));
     if (!group.length) return get().makeRoom(ids);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { collapsedOwners, viewEdges } from "./lines";
+import { collapsedOwners, contents, viewEdges } from "./lines";
 import { Background, BackgroundVariant, ConnectionMode, MiniMap, ReactFlow, useReactFlow, type Node } from "@xyflow/react";
 import CardNode from "./CardNode";
 import FrameNode from "./FrameNode";
@@ -380,15 +380,17 @@ export default function Canvas() {
 
   // ---- frames carry the cards inside them ----
   const carry = useRef<{ start: { x: number; y: number }; items: { id: string; x: number; y: number }[] } | null>(null);
-  const dragStart = (_: unknown, node: Node) => {
-    if (node.type !== "frame") return;
+  const dragStart = (node: Node, dragged: Node[]) => {
+    carry.current = null;
     const all = useStore.getState().board.nodes;
-    const fr = node as unknown as FrameNodeT;
-    const inside = fr.data.collapsed ? all.filter((n) => fr.data.members?.includes(n.id)) : descendants(fr, all);
-    carry.current = {
-      start: { ...node.position },
-      items: inside.map((c) => ({ id: c.id, x: c.position.x, y: c.position.y })),
-    };
+    // every dragged frame (not only the one under the mouse) takes what it holds; what is dragged itself moves anyway
+    const own = new Set(dragged.map((d) => d.id));
+    const items = new Map<string, { id: string; x: number; y: number }>();
+    for (const d of dragged) {
+      const fr = all.find((x) => x.id === d.id);
+      if (fr && isFrame(fr)) for (const c of contents(fr, all)) if (!own.has(c.id)) items.set(c.id, { id: c.id, x: c.position.x, y: c.position.y });
+    }
+    if (items.size) carry.current = { start: { ...node.position }, items: [...items.values()] };
   };
   // ---- drop target: the innermost frame under the cursor (not the card's centre) ----
   const dropT = useRef<{ id: string | null; skip: Set<string>; home?: string | null }>({ id: null, skip: new Set() });
@@ -425,7 +427,7 @@ export default function Canvas() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const dragBegin = (e: MouseEvent | TouchEvent, node: Node, dragged: Node[]) => {
     holding(true);
-    dragStart(e, node);
+    dragStart(node, dragged?.length ? dragged : [node]);
     // dragged frames (and frames inside them) can't be the target
     const all = useStore.getState().board.nodes;
     const skip = new Set<string>();
@@ -446,7 +448,7 @@ export default function Canvas() {
     const t = frameUnder(e);
     markDrop(t && t !== dropT.current.home ? t : null);
     const c = carry.current;
-    if (!c || node.type !== "frame") return;
+    if (!c) return;
     const dx = node.position.x - c.start.x,
       dy = node.position.y - c.start.y;
     useStore.getState().movePositions(new Map(c.items.map((i) => [i.id, { x: i.x + dx, y: i.y + dy }])));

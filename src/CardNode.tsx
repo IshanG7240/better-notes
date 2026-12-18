@@ -9,6 +9,7 @@ import { useStore } from "./store";
 import { Notes, Title } from "./Editable";
 import { MdLines, depthOf } from "./md";
 import { guessHeight } from "./layout";
+import { readOnly } from "./live/current";
 import { matcher } from "./search";
 
 /** note text size in px at 100% (matches .md in styles.css) */
@@ -54,6 +55,7 @@ function CardNode({ id, data, selected, width }: NodeProps<CardNodeT>) {
   const openRewrite = useStore((s) => s.openRewrite);
   const bump = useStore((s) => s.bumpFont);
   const pin = useStore((s) => s.togglePin);
+  const fold = useStore((s) => s.toggleFold);
   // match against this card's own data: no O(n) board scan per card on every store update
   const hit = useStore((s) => (s.searchQ.trim() ? (matcher(s.searchQ)({ type: "card", data } as CardNodeT) ? 1 : 2) : 0));
   const touched = useStore((s) => !!s.aiTouched[id]);
@@ -66,6 +68,11 @@ function CardNode({ id, data, selected, width }: NodeProps<CardNodeT>) {
   const wasCompact = useRef(false);
   const compact = useFlowStore((s) => textPx * s.transform[2] < (wasCompact.current ? SHOW_PX : HIDE_PX));
   wasCompact.current = compact;
+  const foldable = !!data.bullets.trim() && !data.proposal;
+  // (someone who can only view reads a folded card by selecting it)
+  const folded = foldable && !!data.folded && !(selected && readOnly());
+  const wasFolded = useRef(folded);
+  if (wasFolded.current !== folded) { wasFolded.current = folded; fullH.delete(id); } // the remembered height is the other one's
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -80,7 +87,7 @@ function CardNode({ id, data, selected, width }: NodeProps<CardNodeT>) {
   }, [id, compact]);
 
   return (
-    <div ref={ref} className={`card kind-${data.kind}${selected ? " selected" : ""}${data.ghost ? " ghost" : ""}${data.pinned ? " pinned" : ""}${data.del ? " del" : ""}${data.proposal ? " prop" : ""}${compact ? " far" : ""}${touched ? " ai-touch" : ""}${hit === 1 ? " s-hit" : hit === 2 ? " s-dim" : ""}`} style={{ width: "100%", ["--cfs" as string]: data.fs ?? 1, minHeight: compact ? fullH.get(id) ?? guessHeight({ width, data }) : undefined }}>
+    <div ref={ref} className={`card kind-${data.kind}${selected ? " selected" : ""}${data.ghost ? " ghost" : ""}${data.pinned ? " pinned" : ""}${data.del ? " del" : ""}${data.proposal ? " prop" : ""}${compact ? " far" : ""}${foldable ? " foldable" : ""}${folded ? " folded" : ""}${touched ? " ai-touch" : ""}${hit === 1 ? " s-hit" : hit === 2 ? " s-dim" : ""}`} style={{ width: "100%", ["--cfs" as string]: data.fs ?? 1, minHeight: compact ? fullH.get(id) ?? guessHeight({ width, data }) : undefined }}>
       <NodeResizeControl position="right" resizeDirection="horizontal" minWidth={200} maxWidth={900} className="card-resize" />
       <AllHandles />
       {data.del && (
@@ -104,6 +111,9 @@ function CardNode({ id, data, selected, width }: NodeProps<CardNodeT>) {
         <button title="Rewrite with the assistant (this card, or all selected)" aria-label="Rewrite with the assistant" onClick={() => openRewrite(id)}><Icon name="rewrite" size={18} /></button>
       </div>
       {data.pinned && <span className="pin-badge" title="Pinned: layout tools leave this card where it is"><Icon name="pin" size={13} /></span>}
+      {foldable && !readOnly() && (
+        <button className="card-fold nodrag" title={data.folded ? "Show the notes" : "Hide the notes"} aria-label={data.folded ? "Show the notes" : "Hide the notes"} aria-expanded={!data.folded} onClick={() => fold(id)}><Icon name={data.folded ? "chevR" : "chev"} size={24} /></button>
+      )}
       <KindPicker id={id} kind={data.kind} />
       {data.proposal ? (
         <div className="proposal">
@@ -131,7 +141,7 @@ function CardNode({ id, data, selected, width }: NodeProps<CardNodeT>) {
         onAutoFocused={() => update(id, { focus: false })}
         onChange={(v) => update(id, { title: v })}
       />
-      {compact ? (
+      {folded ? null : compact ? (
         data.bullets.trim() && <Greek text={data.bullets} width={width ?? 480} textPx={textPx} />
       ) : (
         <Notes id={id} value={data.bullets} onChange={(v) => update(id, { bullets: v })} />

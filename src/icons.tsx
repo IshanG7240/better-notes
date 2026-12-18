@@ -48,6 +48,7 @@ const P: Record<string, ReactNode> = {
   cloud: <path d="M6 15h8a3.3 3.3 0 00.6-6.5A4.8 4.8 0 005.4 8 3.6 3.6 0 006 15z" />,
   laptop: <><rect x="4" y="4.5" width="12" height="8" rx="1.4" /><path d="M2.5 15.5h15" /></>,
   inbox: <><path d="M3 11l2.2-6.2h9.6L17 11v4.5H3V11z" /><path d="M3 11h3.8l1 2h4.4l1-2H17" /></>,
+  history: <><path d="M4 10a6 6 0 106-6 6.4 6.4 0 00-4.5 2L4 7.5" /><path d="M4 4v3.5h3.5" /><path d="M10 7v3.2l2.2 1.4" /></>,
   help: <><circle cx="10" cy="10" r="7.5" /><path d="M7.8 7.9a2.3 2.3 0 114 1.5c-.9.6-1.8 1.1-1.8 2.3" /><circle cx="10" cy="14.3" r=".4" /></>,
 };
 

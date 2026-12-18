@@ -4,7 +4,7 @@ import { headH } from "./heights";
 import { Icon } from "./icons";
 import { NodeResizer, type NodeProps } from "@xyflow/react";
 import { AllHandles } from "./Handles";
-import type { FrameNodeT } from "./types";
+import { isCard, type FrameNodeT } from "./types";
 import { readOnly } from "./live/current";
 import { useStore } from "./store";
 
@@ -15,7 +15,13 @@ function FrameNode({ id, data, selected, width }: NodeProps<FrameNodeT>) {
   const bump = useStore((s) => s.bumpFont);
   const toggle = useStore((s) => s.toggleCollapse);
   const [editing, setEditing] = useState(false);
-  const count = useStore((s) => (data.collapsed ? s.board.nodes.filter((n) => n.type === "card" && data.members?.includes(n.id)).length : 0));
+  // what a collapsed frame holds: its cards' names, in reading order (one string, so it only re-renders when they change)
+  const inside = useStore((s) => (data.collapsed
+    ? s.board.nodes.filter(isCard).filter((n) => data.members?.includes(n.id)).sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+        .map((n) => (n.data.title || n.data.bullets.trim().split("\n")[0] || "Untitled").replace(/\s+/g, " ")).join("\n")
+    : ""));
+  const names = inside ? inside.split("\n") : [];
+  const count = names.length;
   const c = FRAME_COLORS[data.color % FRAME_COLORS.length];
   const head = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -38,7 +44,7 @@ function FrameNode({ id, data, selected, width }: NodeProps<FrameNodeT>) {
       />
       <AllHandles frame />
       <div className="frame-head" ref={head}>
-        <button className="frame-chev nodrag" title={data.collapsed ? "Expand frame" : "Collapse frame into one block"} onClick={() => toggle(id)}><Icon name={data.collapsed ? "chevR" : "chev"} size={13} /></button>
+        <button className="frame-chev nodrag" title={data.collapsed ? "Expand frame" : "Collapse frame into one block"} onClick={() => toggle(id)}><Icon name={data.collapsed ? "chevR" : "chev"} size={28} /></button>
         <button className="frame-dot nodrag" title="Change color" onClick={() => upd(id, { color: data.color + 1 })} />
         {editing || data.focus ? (
           <WrapField
@@ -66,6 +72,12 @@ function FrameNode({ id, data, selected, width }: NodeProps<FrameNodeT>) {
           </span>
         )}
       </div>
+      {data.collapsed && count > 0 && (
+        <ul className="frame-list">
+          {names.slice(0, count > 4 ? 3 : 4).map((n, i) => <li key={i}>{n}</li>)}
+          {count > 4 && <li className="more">+{count - 3} more</li>}
+        </ul>
+      )}
     </div>
   );
 }

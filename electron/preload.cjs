@@ -29,6 +29,15 @@ contextBridge.exposeInMainWorld("api", {
     },
   },
   settings: { get: call("settings:get"), set: call("settings:set") },
+  update: {
+    get: call("update:get"),
+    install: call("update:install"),
+    onFound: (cb) => {
+      const h = (_e, u) => cb(u);
+      ipcRenderer.on("update:found", h);
+      return () => ipcRenderer.removeListener("update:found", h);
+    },
+  },
   usage: { get: call("usage:get") },
   chat: {
     open: call("chat:open"),

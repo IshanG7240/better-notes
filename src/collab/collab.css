@@ -1,11 +1,9 @@
 /* ---- working together ---- */
 .cb-sub { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
 .cb-warn { margin: 0; font-size: 13px; color: var(--risk); }
-.cb-msg { margin: 0; font-size: 13px; color: var(--accent); } .cb-msg.bad { color: var(--risk); }
-.cb-or { text-align: center; color: var(--muted); font-size: 12px; }
+.cb-msg { margin: 0; font-size: 13px; color: var(--accent); overflow-wrap: anywhere; } .cb-msg.bad { color: var(--risk); }
 .cb-sure { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border: 1px solid var(--risk); border-radius: 10px; font-size: 13px; } .cb-sure span { flex: 1; }
 .cb-foot { display: flex; gap: 8px; margin-top: 4px; } .cb-foot .spacer { flex: 1; }
-.cb-link { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 7px; } .cb-link .nm { font-weight: 600; font-size: 14px; }
 .modal.share-dlg { width: 500px; max-width: 94vw; max-height: 80vh; overflow: auto; gap: 12px; }
 .modal.share-dlg h3 { display: flex; align-items: center; gap: 6px; } .modal.share-dlg .mini { padding: 2px 6px; display: grid; } .share-dlg .rename { width: 260px; padding: 4px 8px; }
 .modal.share-dlg > button, .modal.share-dlg .primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
@@ -85,9 +83,32 @@
 .grp > .board-row.in-group.active::before { display: none; } .grp > .board-row.in-group.active::after { width: 3px; background: var(--gc); }
 .livebar button.chip { border: none; box-shadow: none; cursor: pointer; } .livebar .link.none::before { background: var(--muted); } .livebar .link.warn::before { background: #f59e0b; } .livebar .chip.warn { color: var(--text); background: color-mix(in srgb, #f59e0b 18%, transparent); }
 /* invite link */
-.join-link { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; } .jl-top { display: flex; align-items: center; gap: 10px; } .jl-top select { width: 112px; flex: none; } .jl-top .primary { flex: none; }
 .jl-ic { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 9px; color: var(--muted); background: var(--hover); } .jl-ic.on { color: #10b981; background: color-mix(in srgb, #10b981 18%, transparent); }
-.jl-row { display: flex; gap: 8px; } .jl-row input { flex: 1; min-width: 0; font-size: 13px; } .jl-row button { flex: none; }
 .modal.share-dlg select { font-size: 14px; }
+/* the ways to hand a board on: one row each, actions on the right */
+.sh-sec { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.sh-row { display: flex; align-items: center; gap: 10px; min-height: 46px; }
+.sh-row select { width: 112px; flex: none; padding: 5px 8px; font-size: 13px; }
+.sh-row button { flex: none; font-size: 13px; min-width: 76px; }
+.sh-row button.sh-x { min-width: 0; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; }
+.sh-row:not(:has(.sh-x))::after { content: ""; width: 32px; flex: none; } /* buttons line up with or without a bin */
 /* ---- what belongs to a heading starts a little further in ---- */
 .side-part > .board-row, .side-part > .side-none { margin-left: 18px; }
+
+/* ---- earlier versions of a board ---- */
+.modal.history { width: 860px; max-width: 94vw; gap: 12px; outline: none; }
+.hist { display: flex; gap: 12px; height: min(56vh, 520px); min-height: 0; }
+.hist-list { width: 170px; flex: none; overflow: auto; display: flex; flex-direction: column; gap: 3px; }
+.hist-list button { flex: none; text-align: left; font-size: 13px; background: transparent; border: 1px solid transparent; }
+.hist-list button.on { background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.hist-view { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.hist-map { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.hist-map.empty { display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+.hist-map .f rect { fill: color-mix(in srgb, var(--fc) 9%, transparent); stroke: color-mix(in srgb, var(--fc) 55%, transparent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.hist-map .f text { fill: var(--fc); font-weight: 700; }
+.hist-map .c rect { fill: var(--panel); stroke: color-mix(in srgb, var(--muted) 45%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.hist-map .c text { fill: var(--text); }
+.hist-map line { stroke: var(--muted); stroke-width: 1; opacity: .5; vector-effect: non-scaling-stroke; }
+.hist-map .back rect { stroke: #16a34a; stroke-width: 3; } .hist-map .changed rect { stroke: #d97706; stroke-width: 3; }
+.hist-diff { max-height: 30%; overflow: auto; font-size: 13px; line-height: 1.45; } .hist-diff p { margin: 2px 0; overflow-wrap: anywhere; }
+.hist-diff .back b { color: #16a34a; } .hist-diff .changed b { color: #d97706; }

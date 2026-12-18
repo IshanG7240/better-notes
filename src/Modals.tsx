@@ -1,4 +1,6 @@
 import { api } from "./api";
+import { openHistory, useHasHistory } from "./collab/History";
+import { copyForAI } from "./share";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { rewriteTargets, useStore } from "./store";
 import { THEMES, type AskAction, type Theme } from "./types";
@@ -73,7 +75,7 @@ export function Toasts() {
   return <div className={`toast glass${error ? " err" : ""}`} onClick={clearToast}>{error ?? note}</div>;
 }
 
-const COMMANDS: { id: AskAction | "space" | "organize" | "compact" | "frame" | "aigroup" | "help" | "guide" | "local" | "dup"; label: string; hint: string; icon: string }[] = [
+const COMMANDS: { id: AskAction | "space" | "organize" | "compact" | "frame" | "aigroup" | "help" | "guide" | "local" | "dup" | "history" | "ai"; label: string; hint: string; icon: string }[] = [
   { id: "dump", label: "Brain dump → board", hint: "paste messy text, get structure", icon: "🧠" },
   { id: "expand", label: "Expand selection", hint: "add children to selected cards", icon: "🌱" },
   { id: "rewrite", label: "Rewrite selection…", hint: "reword cards", icon: "✎" },
@@ -90,7 +92,9 @@ const COMMANDS: { id: AskAction | "space" | "organize" | "compact" | "frame" | "
   { id: "compact", label: "Pack (rearrange in reading order; selection, else board)", hint: "Ctrl+Shift+L", icon: "▤" },
   { id: "arrange", label: "Assistant: arrange into sections", hint: "assistant", icon: "▦" },
   { id: "doc", label: "Board → document", hint: "PRD, docs, outline, summary…", icon: "📄" },
+  { id: "ai", label: "Copy for AI: the board as text", hint: "to paste into ChatGPT, Claude…", icon: "📋" },
   { id: "dup", label: "Duplicate this board", hint: "", icon: "⧉" },
+  { id: "history", label: "History: earlier versions of this board", hint: "", icon: "↺" },
   ...(api.cloud && !api.web ? [{ id: "local" as const, label: "New board only on this computer", hint: "never synced", icon: "＋" }] : []),
   { id: "help", label: "Help: how everything works", hint: "? or F1", icon: "?" },
   { id: "guide", label: "Open the Getting started board", hint: "hands-on guide", icon: "🧭" },
@@ -102,7 +106,8 @@ export function Palette() {
   const [i, setI] = useState(0);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => ref.current?.focus(), []);
-  const list = COMMANDS.filter((c) => c.label.toLowerCase().includes(q.toLowerCase()));
+  const hasHistory = useHasHistory();
+  const list = COMMANDS.filter((c) => (c.id !== "history" || hasHistory) && c.label.toLowerCase().includes(q.toLowerCase()));
   const custom = q.trim().length > 0;
   const total = list.length + (custom ? 1 : 0);
 
@@ -115,6 +120,8 @@ export function Palette() {
     else if (c.id === "help") return st.setModal("help");
     else if (c.id === "local") return void st.newBoard({ local: true });
     else if (c.id === "dup") return void st.duplicateBoard(st.board.id);
+    else if (c.id === "history") openHistory();
+    else if (c.id === "ai") void copyForAI();
     else if (c.id === "guide") return void st.addGuideBoard();
     else if (c.id === "organize") st.organizeLayout();
     else if (c.id === "compact") st.compactLayout();
@@ -353,7 +360,7 @@ const HELP: { id: string; icon: string; label: string; body: ReactNode }[] = [
         <li><b>Frame:</b> select cards and press <K k="Ctrl+G" />, or <b>Alt+double-click</b> the canvas (or press <K k="F" />, or click <b>Frame</b>) for an empty one. Click anywhere in a frame to select it, drag it from any empty spot to move it with everything inside, double-click the title to rename it.</li>
         <li><b>Drop a card into a frame:</b> the frame under your mouse pointer lights up; let go and the card lands inside it, next to what is already there (it never lands on top of another card), the frame grows sideways or down to keep a screen-like shape, and nearby cards step aside. Let go outside every frame and the card moves out. A selection box started outside a frame also selects the frame.</li>
         <li><b>Resize a frame:</b> select it and drag its edges or corners. Dragging cards in only grows it; Space out, Line up and Pack trim it snugly again (Pack and Arrange first fill it in as many columns as fit).</li>
-        <li>A card belongs to the frame its centre is in. Frames can be collapsed into a single block.</li>
+        <li>A card belongs to the frame its centre is in. The arrow on a frame collapses it into one block; the arrow on a card hides its notes.</li>
       </ul>
     </>
   ) },
